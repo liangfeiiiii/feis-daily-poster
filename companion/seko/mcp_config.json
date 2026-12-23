@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "seko": {
+      "command": "python3",
+      "args": [
+        "${PLUGIN_ROOT}/seko_mcp_bridge.py"
+      ]
+    }
+  }
+}

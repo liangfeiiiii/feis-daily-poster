@@ -1,0 +1,15 @@
+{
+  "name": "daily-poster",
+  "displayName": "每日海报工坊",
+  "version": "1.0.0",
+  "description": "串联 Prompt Card 排版、Seko G2 海报生成（low/1K）、即梦双档 2K 高清放大与自媒体文案归档的苹果极简黑白工作流插件。",
+  "author": {
+    "name": "FS Design"
+  },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开每日海报工坊",
+    "扫描今天的图片文件夹并一键跑完全流程",
+    "只把这张图做成 Prompt Card 并生成 2K 海报"
+  ]
+}

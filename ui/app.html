@@ -1,0 +1,1128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>每日海报工坊</title>
+<style>
+  :root {
+    --bg: #f6f6f7;
+    --surface: #ffffff;
+    --surface-sub: #f2f2f4;
+    --ink: #0a0a0a;
+    --ink-2: #525258;
+    --ink-3: #8c8c94;
+    --line: rgba(0, 0, 0, 0.08);
+    --line-strong: rgba(0, 0, 0, 0.16);
+    --accent: #0a0a0a;
+    --accent-fg: #ffffff;
+    --ok: #111111;
+    --err: #b91c1c;
+    --radius: 18px;
+    --radius-sm: 11px;
+    --shadow: 0 1px 2px rgba(0,0,0,0.03), 0 8px 24px rgba(0,0,0,0.03);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  [data-theme="dark"] {
+    --bg: #0c0c0d;
+    --surface: #151517;
+    --surface-sub: #1f1f22;
+    --ink: #f5f5f7;
+    --ink-2: #a1a1aa;
+    --ink-3: #6e6e77;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.18);
+    --accent: #f5f5f7;
+    --accent-fg: #0a0a0a;
+    --ok: #f5f5f7;
+    --err: #f87171;
+    --shadow: 0 1px 2px rgba(0,0,0,0.4), 0 10px 30px rgba(0,0,0,0.3);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -0.01em;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .shell {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 22px 20px 108px;
+  }
+  /* Header */
+  .hero {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 18px;
+  }
+  .eyebrow {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin-bottom: 4px;
+  }
+  .title {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1.1;
+  }
+  .hero-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    font-size: 11px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+  .pill input[type="text"] {
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 11px;
+    width: 72px;
+    outline: none;
+    font-weight: 600;
+  }
+  /* Segmented control */
+  .seg {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--surface-sub);
+    border: 1px solid var(--line);
+  }
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font-family: var(--font);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all .18s ease;
+  }
+  .seg button.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  /* Card */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px;
+    box-shadow: var(--shadow);
+    margin-bottom: 14px;
+    transition: border-color .2s ease;
+  }
+  .card:hover { border-color: var(--line-strong); }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .card-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .step-num {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: var(--surface-sub);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .step-num.running {
+    background: var(--accent);
+    color: var(--accent-fg);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  .step-num.done {
+    background: var(--accent);
+    color: var(--accent-fg);
+    border-color: var(--accent);
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin: 0;
+  }
+  .card-sub {
+    font-size: 11px;
+    color: var(--ink-3);
+    margin: 1px 0 0;
+  }
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 7px 14px;
+    cursor: pointer;
+    transition: all .15s ease;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--surface-sub);
+    transform: translateY(-0.5px);
+  }
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--accent-fg);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .btn-primary:hover:not(:disabled) {
+    opacity: 0.88;
+    background: var(--accent);
+  }
+  .btn-sm {
+    padding: 5px 12px;
+    font-size: 11px;
+  }
+  /* Inputs */
+  .row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .input, textarea {
+    width: 100%;
+    border: 1px solid var(--line);
+    background: var(--surface-sub);
+    color: var(--ink);
+    border-radius: var(--radius-sm);
+    padding: 9px 12px;
+    font-family: var(--font);
+    font-size: 12px;
+    outline: none;
+    transition: border-color .15s ease, background .15s ease;
+  }
+  .input:focus, textarea:focus {
+    border-color: var(--ink);
+    background: var(--surface);
+  }
+  textarea {
+    resize: vertical;
+    min-height: 62px;
+    line-height: 1.55;
+  }
+  /* Image list */
+  .img-list {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .img-item {
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    padding: 11px 13px;
+    background: var(--bg);
+  }
+  .img-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .img-name {
+    font-weight: 600;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .img-spec {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .empty {
+    border: 1px dashed var(--line-strong);
+    border-radius: 13px;
+    padding: 20px;
+    text-align: center;
+    color: var(--ink-3);
+    font-size: 12px;
+    margin-top: 10px;
+  }
+  /* Spec grid */
+  .spec-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .chip {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: var(--surface-sub);
+    border: 1px solid var(--line);
+    color: var(--ink-2);
+  }
+  .param-grid {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .param-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .param-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .select {
+    width: 100%;
+    border: 1px solid var(--line);
+    background: var(--surface-sub);
+    color: var(--ink);
+    border-radius: 10px;
+    padding: 7px 10px;
+    font-family: var(--font);
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease;
+  }
+  .select:focus {
+    border-color: var(--ink);
+    background: var(--surface);
+  }
+  .range-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .range-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--ink);
+    cursor: pointer;
+  }
+  .range-val {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    min-width: 26px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .toggle-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--ink-2);
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle-row input {
+    accent-color: var(--ink);
+    cursor: pointer;
+  }
+  .prompt-box {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--ink-2);
+  }
+  .status-line {
+    margin-top: 10px;
+    font-size: 11px;
+    color: var(--ink-2);
+    font-family: var(--mono);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .status-line.err { color: var(--err); }
+  /* Outputs */
+  .out-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .out-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 11px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    font-size: 12px;
+  }
+  .out-row .meta {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-3);
+  }
+  /* Sticky Footer Dock */
+  .dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 12px 20px;
+    background: rgba(246, 246, 247, 0.86);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid var(--line);
+    z-index: 20;
+  }
+  [data-theme="dark"] .dock {
+    background: rgba(12, 12, 13, 0.86);
+  }
+  .dock-inner {
+    max-width: 920px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .dock-log {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dock-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="hero">
+    <div>
+      <div class="eyebrow">Daily Poster Studio · Zero Visual Token</div>
+      <h1 class="title">每日海报工坊</h1>
+    </div>
+    <div class="hero-right">
+      <div class="pill">
+        <span>日期</span>
+        <input id="dateInput" type="text" value="" placeholder="YYYYMMDD">
+      </div>
+      <div class="seg" id="modeSeg">
+        <button data-mode="auto" class="active">全流程</button>
+        <button data-mode="step">分步</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Source -->
+  <section class="card">
+    <div class="card-head">
+      <div class="card-title-row">
+        <span class="step-num">IN</span>
+        <div>
+          <h2 class="card-title">素材导入（图片 / MD 文档）</h2>
+          <p class="card-sub">支持选择 .md 文档、图片目录或单图；自动提取文档图片、提示词与日期，零视觉 Token</p>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn btn-sm" id="btnPickFiles">选择图片 / MD</button>
+        <button class="btn btn-sm btn-primary" id="btnPickFolder">选择文件夹</button>
+      </div>
+    </div>
+    <div class="row">
+      <input class="input" id="folderInput" placeholder="/Users/macbook/Documents/wiki/MJ/xxx.md 或图片文件夹路径" style="flex:1">
+      <button class="btn btn-sm" id="btnScanFolder">扫描解析</button>
+    </div>
+    <div id="imgList" class="img-list">
+      <div class="empty">点击「选择文件夹」或「添加图片」导入今日素材</div>
+    </div>
+  </section>
+
+  <!-- Step 1 -->
+  <section class="card" id="cardStep1">
+    <div class="card-head">
+      <div class="card-title-row">
+        <span class="step-num" id="num1">01</span>
+        <div>
+          <h2 class="card-title">Prompt Card 排版</h2>
+          <p class="card-sub">茶白定稿模板 · 1536×2048（3:4）· 输出至 ~/Downloads/YYYYMMDD</p>
+        </div>
+      </div>
+      <button class="btn btn-sm step-btn" id="btnStep1">运行此步</button>
+    </div>
+    <div class="status-line" id="status1">等待素材导入</div>
+  </section>
+
+  <!-- Step 2 -->
+  <section class="card" id="cardStep2">
+    <div class="card-head">
+      <div class="card-title-row">
+        <span class="step-num" id="num2">02</span>
+        <div>
+          <h2 class="card-title">Seko 海报生成</h2>
+          <p class="card-sub">免确认直跑 · 拉取无水印临时图（放大后自动删除）</p>
+        </div>
+      </div>
+      <div class="row">
+        <div class="seg" id="ratioSeg">
+          <button data-ratio="3:4" class="active">3:4</button>
+          <button data-ratio="9:16">9:16</button>
+          <button data-ratio="16:9">16:9</button>
+        </div>
+        <button class="btn btn-sm step-btn" id="btnStep2">运行此步</button>
+      </div>
+    </div>
+    <div class="param-grid">
+      <div class="param-field">
+        <span class="param-label">Model</span>
+        <select class="select" id="sekoModel">
+          <option value="gimage-2">全能图片 G2 (gimage-2)</option>
+          <option value="gimage-2-6-flare">全能图片 G2.6 Fast</option>
+          <option value="gimage-2-6-sunburst">全能图片 G2.6 Pro</option>
+          <option value="nb-3">全能图片 NB 3</option>
+          <option value="nb-2-1">全能图片 NB 2.1</option>
+          <option value="nb-pro">全能图片 NB Pro</option>
+          <option value="jimeng-5-5">即梦 5.5</option>
+          <option value="jimeng-5-pro">即梦 5.0 Pro</option>
+          <option value="kling-image-4-0">可灵 Image 4.0</option>
+          <option value="qwen-image-3.0-pro">Qwen Image 3.0 Pro</option>
+          <option value="wan2.7-image-pro">Wan 2.7 Pro</option>
+        </select>
+      </div>
+      <div class="param-field">
+        <span class="param-label">Quality</span>
+        <select class="select" id="sekoQuality">
+          <option value="low">low（低思考）</option>
+          <option value="medium">medium（中思考）</option>
+          <option value="high">high（高思考）</option>
+        </select>
+      </div>
+      <div class="param-field">
+        <span class="param-label">Resolution</span>
+        <select class="select" id="sekoResolution">
+          <option value="1K">1K</option>
+          <option value="2K">2K</option>
+          <option value="4K">4K</option>
+        </select>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:4px">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span class="param-label">Poster Prompt（用 @image1 指代原图）</span>
+        <button class="btn btn-sm" id="btnResetPrompt" type="button" style="padding:2px 9px;font-size:10px">恢复默认</button>
+      </div>
+      <textarea id="sekoPrompt" style="font-family:var(--mono);font-size:11px;min-height:54px">Create an award-winning movie poster based on @image1</textarea>
+    </div>
+    <div class="status-line" id="status2">待执行</div>
+  </section>
+
+  <!-- Step 3 -->
+  <section class="card" id="cardStep3">
+    <div class="card-head">
+      <div class="card-title-row">
+        <span class="step-num" id="num3">03</span>
+        <div>
+          <h2 class="card-title">即梦双档高清放大</h2>
+          <p class="card-sub">保留原图细节无损放大 · 落盘后可自动清理临时原海报</p>
+        </div>
+      </div>
+      <button class="btn btn-sm step-btn" id="btnStep3">运行此步</button>
+    </div>
+    <div class="param-grid">
+      <div class="param-field">
+        <span class="param-label">Mode</span>
+        <select class="select" id="upscaleMode">
+          <option value="pro">pro（智能超清）</option>
+          <option value="normal">normal（标准超清）</option>
+        </select>
+      </div>
+      <div class="param-field">
+        <span class="param-label">Resolution</span>
+        <select class="select" id="upscaleRes">
+          <option value="2K">2K</option>
+          <option value="4K">4K</option>
+          <option value="8K">8K</option>
+        </select>
+      </div>
+      <div class="param-field">
+        <span class="param-label">Detail (1-100)</span>
+        <div class="range-row">
+          <input type="range" id="upscaleDetail" min="1" max="100" value="50">
+          <span class="range-val" id="upscaleDetailVal">50</span>
+        </div>
+      </div>
+    </div>
+    <label class="toggle-row">
+      <input type="checkbox" id="upscaleDeleteSource" checked>
+      <span>放大成功后自动删除临时的 Seko 原海报</span>
+    </label>
+    <div class="status-line" id="status3">待执行</div>
+  </section>
+
+  <!-- Step 4 -->
+  <section class="card" id="cardStep4">
+    <div class="card-head">
+      <div class="card-title-row">
+        <span class="step-num" id="num4">04</span>
+        <div>
+          <h2 class="card-title">自媒体文案（AI 撰稿并归档）</h2>
+          <p class="card-sub">你只需填今天的补充要求或抖音任务标签，其余由 AI 完成并写入【语录】自媒体网感.md</p>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn btn-sm btn-primary step-btn" id="btnStep4">让 AI 写并归档</button>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <input class="input" id="copyTaskTags" placeholder="抖音每日任务自带标签（可选，例如：#职场npc年终小会 #用ai把2026打个包）">
+      <textarea id="copyBrief" placeholder="今天的写作要求或主题方向（可选，留空则自动根据今日素材提示词 / md 文档撰写）"></textarea>
+    </div>
+    <div class="status-line" id="status4">点击按钮后将自动把要求和今日素材路径发给对话中的 AI，完成去 AI 味复评与归档</div>
+  </section>
+
+  <!-- Outputs -->
+  <section class="card">
+    <div class="card-head">
+      <div class="card-title-row">
+        <span class="step-num">OUT</span>
+        <div>
+          <h2 class="card-title">当日成品目录</h2>
+          <p class="card-sub" id="outDirLabel">~/Downloads/YYYYMMDD</p>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn btn-sm" id="btnRefreshOut">刷新</button>
+        <button class="btn btn-sm" id="btnOpenOut">打开 Finder</button>
+      </div>
+    </div>
+    <div id="outList" class="out-grid">
+      <div class="empty">暂无成品文件</div>
+    </div>
+  </section>
+</div>
+
+<div class="dock">
+  <div class="dock-inner">
+    <div class="dock-log" id="dockLog">就绪 · 苹果极简工作流</div>
+    <div class="dock-actions">
+      <button class="btn btn-sm" id="btnDockOpen">打开目录</button>
+      <button class="btn btn-sm" id="btnRunAll">面板直跑</button>
+      <button class="btn btn-primary" id="btnSendToAI">交给 AI 全流程执行</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // Minimal MCP Apps JSON-RPC bridge over postMessage
+  let nextId = 1;
+  const pending = new Map();
+  let hostCapabilities = {};
+  let state = {
+    mode: "auto",
+    ratio: "3:4",
+    images: [],
+    tempPosters: [], // [{name, path}]
+    date: "",
+    busy: false,
+  };
+
+  function post(msg) {
+    window.parent.postMessage(msg, "*");
+  }
+  function rpc(method, params) {
+    return new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve, reject });
+      post({ jsonrpc: "2.0", id, method, params });
+    });
+  }
+  async function callTool(name, args = {}) {
+    const res = await rpc("tools/call", { name, arguments: args });
+    if (res && res.isError) {
+      const msg = (res.content || []).map(c => c.text || "").join(" ") || "工具执行失败";
+      throw new Error(msg);
+    }
+    if (res && res.structuredContent) return res.structuredContent;
+    const txt = (res && res.content || []).find(c => c.type === "text");
+    if (txt) {
+      try { return JSON.parse(txt.text); } catch { return { text: txt.text }; }
+    }
+    return res;
+  }
+
+  window.addEventListener("message", (ev) => {
+    const d = ev.data;
+    if (!d || typeof d !== "object") return;
+    if (d.id !== undefined && pending.has(d.id)) {
+      const p = pending.get(d.id);
+      pending.delete(d.id);
+      if (d.error) p.reject(new Error(d.error.message || "RPC Error"));
+      else p.resolve(d.result);
+      return;
+    }
+    if (d.method === "ui/notifications/host-context-changed") {
+      applyContext(d.params || {});
+    } else if (d.method === "ui/notifications/tool-result") {
+      const sc = d.params && d.params.structuredContent;
+      if (sc && sc.date) hydrate(sc);
+    }
+  });
+
+  function applyContext(ctx) {
+    if (ctx.theme === "dark") document.documentElement.setAttribute("data-theme", "dark");
+    else if (ctx.theme === "light") document.documentElement.removeAttribute("data-theme");
+  }
+
+  const $ = (id) => document.getElementById(id);
+  function log(text) { $("dockLog").textContent = text; }
+  function setStep(n, cls, text, isErr = false) {
+    const num = $("num" + n);
+    num.className = "step-num" + (cls ? " " + cls : "");
+    const st = $("status" + n);
+    st.className = "status-line" + (isErr ? " err" : "");
+    st.textContent = text;
+  }
+
+  function renderImages() {
+    const box = $("imgList");
+    if (!state.images.length) {
+      box.innerHTML = '<div class="empty">点击「选择文件夹」或「添加图片」导入今日素材</div>';
+      return;
+    }
+    box.innerHTML = "";
+    state.images.forEach((im, idx) => {
+      const el = document.createElement("div");
+      el.className = "img-item";
+      el.innerHTML = `
+        <div class="img-meta">
+          <div class="img-name">${esc(im.name)}</div>
+          <div class="img-spec">${esc(im.dims)} · ${esc(im.size)}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <input class="input" data-idx="${idx}" data-field="name" placeholder="卡片文件名（留空则自动用原文件名）" value="${esc(im.cardName || im.stem || "")}">
+          <textarea data-idx="${idx}" data-field="prompt" placeholder="英文 MJ 提示词（用于 Prompt Card）">${esc(im.prompt || "")}</textarea>
+          <textarea data-idx="${idx}" data-field="zh" placeholder="中文翻译（可选，-- 参数保持英文原文）">${esc(im.zh || "")}</textarea>
+        </div>
+      `;
+      el.querySelectorAll("input,textarea").forEach((inp) => {
+        inp.addEventListener("input", (e) => {
+          const i = Number(e.target.dataset.idx);
+          const f = e.target.dataset.field;
+          if (f === "name") state.images[i].cardName = e.target.value;
+          else state.images[i][f] = e.target.value;
+        });
+      });
+      box.appendChild(el);
+    });
+    setStep(1, "", `已就绪 ${state.images.length} 张素材`);
+  }
+
+  function renderOutputs(outputs, outDir) {
+    if (outDir) $("outDirLabel").textContent = outDir;
+    const box = $("outList");
+    if (!outputs || !outputs.length) {
+      box.innerHTML = '<div class="empty">暂无成品文件</div>';
+      return;
+    }
+    box.innerHTML = outputs.map(f => `
+      <div class="out-row">
+        <span>${esc(f.name)}</span>
+        <span class="meta">${esc(f.dims)} · ${esc(f.size)}</span>
+      </div>
+    `).join("");
+  }
+
+  function hydrate(sc) {
+    if (sc.date) {
+      state.date = sc.date;
+      $("dateInput").value = sc.date;
+    }
+    if (sc.last_folder) $("folderInput").value = sc.last_folder;
+    if (sc.ratio) {
+      state.ratio = sc.ratio;
+      syncSeg("ratioSeg", "ratio", sc.ratio);
+    }
+    if (sc.seko_models && Array.isArray(sc.seko_models) && sc.seko_models.length) {
+      $("sekoModel").innerHTML = sc.seko_models.map(m =>
+        `<option value="${esc(m.id)}">${esc(m.label)} (${esc(m.id)})</option>`
+      ).join("");
+    }
+    if (sc.seko_model) $("sekoModel").value = sc.seko_model;
+    if (sc.seko_quality) $("sekoQuality").value = sc.seko_quality;
+    if (sc.seko_resolution) $("sekoResolution").value = sc.seko_resolution;
+    if (sc.seko_prompt) $("sekoPrompt").value = sc.seko_prompt;
+    if (sc.upscale_mode) $("upscaleMode").value = sc.upscale_mode;
+    if (sc.upscale_res) $("upscaleRes").value = sc.upscale_res;
+    if (sc.upscale_detail !== undefined) {
+      $("upscaleDetail").value = sc.upscale_detail;
+      $("upscaleDetailVal").textContent = String(sc.upscale_detail);
+    }
+    if (sc.upscale_delete_source !== undefined) {
+      $("upscaleDeleteSource").checked = Boolean(sc.upscale_delete_source);
+    }
+    syncUpscaleModeUI();
+    renderOutputs(sc.outputs || [], sc.output_dir);
+  }
+
+  function syncSeg(segId, attr, val) {
+    $(segId).querySelectorAll("button").forEach(b => {
+      b.classList.toggle("active", b.dataset[attr] === val);
+    });
+  }
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+  }
+
+  async function runStep1() {
+    if (!state.images.length) throw new Error("请先导入图片素材");
+    setStep(1, "running", "正在渲染 Prompt Card...");
+    log("01 · 正在生成 Prompt Card...");
+    const items = state.images.map(im => ({
+      path: im.path,
+      name: im.cardName || im.stem,
+      prompt: im.prompt || "cinematic film still",
+      zh: im.zh || im.prompt || "电影感画面",
+    }));
+    const res = await callTool("run_prompt_cards", { items, date: $("dateInput").value });
+    renderOutputs(res.outputs, res.output_dir);
+    setStep(1, "done", `完成 ${res.cards.length} 张卡片` + (res.errors.length ? `，失败 ${res.errors.length}` : ""));
+    return res;
+  }
+
+  async function runStep2() {
+    if (!state.images.length) throw new Error("请先导入图片素材");
+    const model = $("sekoModel").value || "gimage-2";
+    const quality = $("sekoQuality").value || "low";
+    const resolution = $("sekoResolution").value || "1K";
+    const prompt = $("sekoPrompt").value.trim() || "Create an award-winning movie poster based on @image1";
+    state.tempPosters = [];
+    for (let i = 0; i < state.images.length; i++) {
+      const im = state.images[i];
+      setStep(2, "running", `Seko 生成中 (${i + 1}/${state.images.length}) · ${model} ${quality} ${resolution}...`);
+      log(`02 · Seko 生成 ${im.name} (${i + 1}/${state.images.length})`);
+      const res = await callTool("run_seko_poster", {
+        image_path: im.path,
+        name: im.cardName || im.stem,
+        ratio: state.ratio,
+        model,
+        quality,
+        resolution,
+        prompt,
+        date: $("dateInput").value,
+      });
+      state.tempPosters.push({ name: im.cardName || im.stem, path: res.poster_path });
+    }
+    setStep(2, "done", `已拉取 ${state.tempPosters.length} 张无水印 ${resolution} 临时海报`);
+  }
+
+  function syncUpscaleModeUI() {
+    const isPro = $("upscaleMode").value === "pro";
+    $("upscaleRes").disabled = !isPro;
+    $("upscaleDetail").disabled = !isPro;
+  }
+
+  async function runStep3() {
+    if (!state.tempPosters.length) throw new Error("请先运行 Seko 生成海报");
+    const mode = $("upscaleMode").value || "pro";
+    const resolution = $("upscaleRes").value || "2K";
+    const detail = Number($("upscaleDetail").value || 50);
+    const deleteSource = $("upscaleDeleteSource").checked;
+    let lastOut;
+    for (let i = 0; i < state.tempPosters.length; i++) {
+      const tp = state.tempPosters[i];
+      setStep(3, "running", `即梦 ${mode} ${mode === "pro" ? resolution : ""} 放大中 (${i + 1}/${state.tempPosters.length})...`);
+      log(`03 · 即梦放大 ${tp.name} -> ${mode} ${resolution} (detail ${detail})`);
+      lastOut = await callTool("run_dreamina_upscale", {
+        poster_path: tp.path,
+        target_name: tp.name,
+        mode,
+        resolution,
+        detail,
+        date: $("dateInput").value,
+        delete_source: deleteSource,
+      });
+    }
+    if (lastOut) renderOutputs(lastOut.outputs, $("outDirLabel").textContent);
+    state.tempPosters = [];
+    setStep(3, "done", `完成 ${mode === "pro" ? resolution : "标准"} 放大` + (deleteSource ? "，临时原海报已删除" : ""));
+  }
+
+  async function runStep4() {
+    const d = $("dateInput").value.trim() || state.date;
+    const taskTags = $("copyTaskTags").value.trim();
+    const brief = $("copyBrief").value.trim();
+    const promptsSummary = state.images
+      .filter(im => (im.prompt || "").trim())
+      .map((im, i) => `${i + 1}. ${im.cardName || im.stem}: ${im.prompt.trim()}`)
+      .join("\n");
+    const lines = [
+      `请帮我撰写 ${d} 的自媒体图文文案（调用 social-media-copywriting 规范，并自动用 de-ai-writing 复评至 ≤2.0 分），然后直接追加归档到 /Users/macbook/Documents/wiki/Inbox/【语录】自媒体网感.md 的 ### ${d} 下。`,
+      `当日成品目录：/Users/macbook/Downloads/${d}`,
+    ];
+    if (taskTags) lines.push(`抖音每日任务必带标签：${taskTags}`);
+    if (brief) lines.push(`补充写作要求：${brief}`);
+    if (promptsSummary) lines.push(`今日素材提示词：\n${promptsSummary}`);
+    else lines.push("请结合当日目录或关联 md 文档里的文字与提示词自行把握撰写（注意保持零视觉 token，不读取大图内容）。");
+
+    const promptText = lines.join("\n\n");
+    setStep(4, "running", "正在发送撰稿任务给对话中的 AI...");
+    if (hostCapabilities && hostCapabilities.message) {
+      await rpc("ui/message", {
+        role: "user",
+        content: [{ type: "text", text: promptText }],
+      });
+      setStep(4, "done", "已发送给 AI 自动撰稿、去 AI 味复评并归档");
+    } else {
+      try {
+        await navigator.clipboard.writeText(promptText);
+        setStep(4, "done", "当前视图不支持直发对话，已将撰稿指令复制到剪贴板，粘贴回对话即可");
+      } catch {
+        setStep(4, "", "请在对话中发送当日撰稿要求，由 AI 撰稿并归档");
+      }
+    }
+  }
+
+  function setBusy(b) {
+    state.busy = b;
+    document.querySelectorAll("button").forEach(btn => {
+      if (btn.id === "btnOpenOut" || btn.id === "btnDockOpen" || btn.id === "btnCopyText") return;
+      btn.disabled = b;
+    });
+  }
+
+  async function wrap(fn, stepNum) {
+    if (state.busy) return;
+    setBusy(true);
+    try {
+      await fn();
+      log("完成 · " + new Date().toLocaleTimeString());
+    } catch (e) {
+      log("错误: " + e.message);
+      if (stepNum) setStep(stepNum, "", e.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Events
+  $("modeSeg").querySelectorAll("button").forEach(b => {
+    b.addEventListener("click", () => {
+      state.mode = b.dataset.mode;
+      syncSeg("modeSeg", "mode", state.mode);
+      $("btnRunAll").style.display = state.mode === "auto" ? "inline-flex" : "none";
+    });
+  });
+  $("ratioSeg").querySelectorAll("button").forEach(b => {
+    b.addEventListener("click", () => {
+      state.ratio = b.dataset.ratio;
+      syncSeg("ratioSeg", "ratio", state.ratio);
+    });
+  });
+  $("upscaleMode").addEventListener("change", syncUpscaleModeUI);
+  $("upscaleDetail").addEventListener("input", (e) => {
+    $("upscaleDetailVal").textContent = e.target.value;
+  });
+  $("btnResetPrompt").addEventListener("click", () => {
+    $("sekoPrompt").value = "Create an award-winning movie poster based on @image1";
+  });
+
+  $("btnPickFolder").addEventListener("click", () => wrap(async () => {
+    log("正在打开文件夹选择器...");
+    const res = await callTool("pick_folder");
+    if (res && !res.cancelled) {
+      $("folderInput").value = res.folder || "";
+      if (res.date) $("dateInput").value = res.date;
+      state.images = res.images || [];
+      renderImages();
+      log(res.source_type === "markdown"
+        ? `已从 MD 解析出 ${state.images.length} 张图片及提示词`
+        : `已扫描 ${state.images.length} 张图片`);
+    } else log("已取消选择");
+  }));
+
+  $("btnPickFiles").addEventListener("click", () => wrap(async () => {
+    const res = await callTool("pick_files");
+    if (res && !res.cancelled && res.images) {
+      if (res.md_path) $("folderInput").value = res.md_path;
+      if (res.date) $("dateInput").value = res.date;
+      state.images = res.md_path ? res.images : state.images.concat(res.images);
+      renderImages();
+      log(res.md_path
+        ? `已从 MD 解析出 ${state.images.length} 张图片及提示词`
+        : `当前共 ${state.images.length} 张图片`);
+    } else log("已取消选择");
+  }));
+
+  $("btnScanFolder").addEventListener("click", () => wrap(async () => {
+    const res = await callTool("scan_images", { folder_path: $("folderInput").value });
+    if (res.date) $("dateInput").value = res.date;
+    state.images = res.images || [];
+    renderImages();
+    log(res.source_type === "markdown"
+      ? `已从 MD 解析出 ${state.images.length} 张图片及提示词`
+      : `已扫描 ${state.images.length} 张图片`);
+  }));
+
+  $("btnStep1").addEventListener("click", () => wrap(runStep1, 1));
+  $("btnStep2").addEventListener("click", () => wrap(runStep2, 2));
+  $("btnStep3").addEventListener("click", () => wrap(runStep3, 3));
+  $("btnStep4").addEventListener("click", () => wrap(runStep4, 4));
+
+  $("btnRunAll").addEventListener("click", () => wrap(async () => {
+    await runStep1();
+    await runStep2();
+    await runStep3();
+    await runStep4();
+    log("全流程已完成 · 卡片与 2K 海报已落盘至当日目录");
+  }));
+
+  $("btnSendToAI").addEventListener("click", () => wrap(async () => {
+    const src = $("folderInput").value.trim();
+    if (!src && !state.images.length) throw new Error("请先选择 .md 文档或图片文件夹");
+    const d = $("dateInput").value.trim() || state.date;
+    const model = $("sekoModel").value || "gimage-2";
+    const quality = $("sekoQuality").value || "low";
+    const resolution = $("sekoResolution").value || "1K";
+    const sekoPrompt = $("sekoPrompt").value.trim() || "Create an award-winning movie poster based on @image1";
+    const upMode = $("upscaleMode").value || "pro";
+    const upRes = $("upscaleRes").value || "2K";
+    const upDetail = $("upscaleDetail").value || "50";
+    const delSrc = $("upscaleDeleteSource").checked;
+    const taskTags = $("copyTaskTags").value.trim();
+    const brief = $("copyBrief").value.trim();
+
+    const lines = [
+      `请按每日海报工坊工作流，帮我在对话里完成 ${d} 的全部步骤（零视觉 Token，不要调用 read_file 读大图）：`,
+      `素材来源：${src || (state.images.length + " 张已选图片")}`,
+      `1. 解析素材与提示词：由你根据每张英文 Prompt 起准确的中文主题词作卡片文件名，并写完整忠实的中文翻译（-- 参数串逐字符保留英文原文）。`,
+      `2. 调用 run_prompt_cards 生成茶白 1536×2048 卡片到 /Users/macbook/Downloads/${d}/。`,
+      `3. 调用 run_seko_poster（model=${model}, quality=${quality}, resolution=${resolution}, ratio=${state.ratio}, prompt="${sekoPrompt}"）免确认直跑并直链下载无水印临时海报。`,
+      `4. 调用 run_dreamina_upscale（mode=${upMode}, resolution=${upRes}, detail=${upDetail}, delete_source=${delSrc}）放大到 /Users/macbook/Downloads/${d}/ 并自动删除临时原海报。`,
+      `5. 按 social-media-copywriting 撰写当日文案并调用 de-ai-writing 复评至 ≤2.0 分，然后调用 archive_copywriting 追加到 /Users/macbook/Documents/wiki/Inbox/【语录】自媒体网感.md 的 ### ${d} 下。`,
+    ];
+    if (taskTags) lines.push(`抖音每日任务必带标签：${taskTags}`);
+    if (brief) lines.push(`补充写作要求：${brief}`);
+    const promptText = lines.join("\n");
+
+    if (hostCapabilities && hostCapabilities.message) {
+      await rpc("ui/message", {
+        role: "user",
+        content: [{ type: "text", text: promptText }],
+      });
+      log("已发送全流程指令给对话中的 AI 执行");
+    } else {
+      await navigator.clipboard.writeText(promptText);
+      log("已复制全流程指令到剪贴板，粘贴回对话即可");
+    }
+  }));
+
+  $("btnRefreshOut").addEventListener("click", () => wrap(async () => {
+    const res = await callTool("list_outputs", { date: $("dateInput").value });
+    renderOutputs(res.outputs, res.output_dir);
+  }));
+  const openFn = () => callTool("open_output_folder", { date: $("dateInput").value }).catch(e => log(e.message));
+  $("btnOpenOut").addEventListener("click", openFn);
+  $("btnDockOpen").addEventListener("click", openFn);
+
+  // Initialize MCP App handshake
+  (async () => {
+    try {
+      const init = await rpc("ui/initialize", {
+        protocolVersion: "2025-11-21",
+        appInfo: { name: "daily-poster", version: "1.0.0" },
+        appCapabilities: {},
+      });
+      if (init && init.hostCapabilities) hostCapabilities = init.hostCapabilities;
+      if (init && init.hostContext) applyContext(init.hostContext);
+      post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+      const st = await callTool("get_state");
+      hydrate(st);
+    } catch (e) {
+      log("初始化提示: " + e.message);
+    }
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# 本地运行态与敏感令牌（严禁提交）
+state.json
+seko_token.json
+*.token.json
+.env
+.env.*
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 系统垃圾文件
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

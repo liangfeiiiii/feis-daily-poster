@@ -1,0 +1,17 @@
+{
+  "name": "seko",
+  "displayName": "Seko",
+  "version": "0.16.0",
+  "description": "连接 Seko 官方远程 MCP 服务，管理画布和主体库，调用图片、视频、短剧与分镜创作工具。",
+  "author": {
+    "name": "Seko",
+    "url": "https://seko.sensetime.com/"
+  },
+  "homepage": "https://seko.sensetime.com/",
+  "logo": "assets/seko.svg",
+  "suggestedPrompts": [
+    "列出我的 Seko 画布并核对账号连接状态",
+    "在新画布上用 Seko 模型生成一张海报",
+    "查看 Seko 当前可用的生图模型和参数"
+  ]
+}
