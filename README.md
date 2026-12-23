@@ -1,67 +1,114 @@
-# 每日海报工坊（feis-daily-poster）
+<div align="center">
 
-面向 Antigravity 的每日海报自动化工作流插件，采用苹果风黑白极简控制台界面，支持 **macOS 与 Windows 双端运行**，全程零视觉 Token（不把大图读取进模型上下文）。
+# 每日海报工坊 · feis-daily-poster
 
-作者：**非叔的AIGC**
+> **面向 Antigravity 的每日海报自动化工作流插件**
+> 把「素材 / MD 文档 → Prompt Card → Seko 海报 → 即梦 2K 高清放大 → 自媒体文案归档」封装成苹果极简黑白控制台，全程零视觉 Token，支持 macOS 与 Windows 双端运行
 
-## 工作流概览
+[![Antigravity Plugin](https://img.shields.io/badge/Antigravity-MCP%20App%20Plugin-1D1D1F)](#快速开始)
+[![Platform](https://img.shields.io/badge/平台支持-macOS%20%7C%20Windows-0071E3)](#windows-安装)
+[![Zero Deps](https://img.shields.io/badge/Python-零第三方依赖-30D158)](#环境要求)
+[![License](https://img.shields.io/badge/License-MIT-FF8C00)](LICENSE)
 
-1. **素材导入**：支持选择图片文件夹、单张/多张图片，或直接解析包含图文与提示词的 `.md` 文档（兼容标准 Markdown `![alt](path)`、Obsidian `![[image.png]]` 与 `<img src="...">`）。
-2. **Prompt Card 排版**：调用 `prompt-card-maker` 渲染 1536×2048（3:4）茶白提示词卡片至 `~/Downloads/YYYYMMDD/`。
-3. **Seko 海报生成**：通过内置跨平台 `seko_mcp_bridge.py` 直连 Seko 远程 MCP，支持自定义 **Model / Quality / Resolution / Ratio / Prompt**（默认 `gimage-2`、`low`、`1K`、`3:4`），免确认直跑，直接通过 `node.result.items[0].url` 拉取 **无水印原始 PNG**。
-4. **即梦双档高清放大**：调用 `dreamina-canvas` 官方 CLI 原生智能超清能力（默认 `pro`、`2K`、`detail 50`，支持 `2K / 4K / 8K` 与细节强度调节），落盘至 `~/Downloads/YYYYMMDD/` 后自动删除临时 1K 原海报。
-5. **自媒体文案归档**：只需在面板里填写可选的抖音任务标签与写作要求，点击 **「交给 AI 全流程执行」**，由对话中的 AI 自动起中文文件名、翻译提示词、撰写文案、跑 `de-ai-writing` 复评（≤ 2.0 分）并追加到 `【语录】自媒体网感.md`。
+<br>
 
-## 仓库结构
+**克隆这一个仓库，带走双插件组合：每日海报工坊主插件 + 跨平台 Seko OAuth 桥接插件（不含任何本地令牌）。**
+
+[核心特性](#核心特性) · [工作流程](#工作流程) · [目录结构](#目录结构) · [环境要求](#环境要求) · [Windows 安装](#windows-安装) · [macOS 安装](#macos-安装) · [常见排障](#常见排障) · [许可证](#许可证)
+
+</div>
+
+---
+
+## 核心特性
+
+- **苹果风黑白极简控制台**：单文件自包含 HTML，非衬线字体栈（`SF Pro` / `PingFang SC`），大留白与 `1px` 精细描边，自动适配深浅色模式，挂载在 Antigravity 左侧全局栏与右侧 `+` 面板。
+- **支持 MD 文档与文件夹直导**：直接选择 `.md` 文档、图片文件夹或单图，自动解析标准 Markdown `![alt](path)`、Obsidian `![[image.png]]` 与 `<img src="...">`，提取文档日期与附近提示词。
+- **全程零视觉 Token**：后端只读取文件名、字节数和图片尺寸元数据（macOS 走 `sips`，Windows 走纯 Python PNG/JPEG 头部解析），绝不把大图内容读取进模型上下文。
+- **面板配参 + 会话内 AI 思考执行**：点击底部 **「交给 AI 全流程执行」**，面板把所选参数与素材路径发入对话，由 AI 自动起中文主题文件名、写忠实中文翻译（`--` 参数原样保留）、串联全流程并撰写文案。
+- **Seko 全参数可调 + 原图无水印直链**：`Model` / `Quality` / `Resolution` / `Ratio` / `Prompt` 全部可调并自动记忆（默认 `gimage-2` / `low` / `1K` / `3:4`），免确认直跑，走 `node.result.items[0].url` 原始无水印 PNG 直链下载。
+- **即梦高清放大参数全可调 + 自动清理**：对齐即梦原生智能超清能力（`mode` / `resolution` / `detail` 可调，默认 `pro` / `2K` / `50`），成品落盘至 `~/Downloads/YYYYMMDD/` 后自动删除临时的 Seko 原海报。
+- **自媒体文案一键派单归档**：只需在面板填入可选的抖音每日任务标签与写作要求，AI 自动按 `social-media-copywriting` 撰写、跑 `de-ai-writing` 复评至 `≤ 2.0` 分并追加到 `【语录】自媒体网感.md`。
+- **随包解决 Seko Windows/macOS 授权难题**：内置 `companion/seko/seko_mcp_bridge.py`，通过固定 `client_id` 与本地 loopback 回调完成 OAuth 2.0 PKCE 授权与自动续期。
+
+原创工作流与示例署名 **非叔的AIGC**。
+
+---
+
+## 工作流程
+
+```mermaid
+flowchart LR
+    A["导入图片文件夹 / .md 文档\n(零视觉 Token)"] --> B["AI 起中文文件名与译文\n生成 Prompt Card (1536×2048)"]
+    B --> C["Seko 远程 MCP\n直出无水印临时海报"]
+    C --> D["即梦官方 CLI 智能超清\n2K / 4K / 8K 高清放大"]
+    D --> E["落盘 ~/Downloads/YYYYMMDD/\n自动删除临时原海报"]
+    E --> F["AI 撰写文案 + 去 AI 味复评\n追加至【语录】自媒体网感.md"]
+```
+
+---
+
+## 目录结构
 
 ```text
 feis-daily-poster/
-├── plugin.json                 # Antigravity 插件清单
+├── plugin.json                 # Antigravity 主插件清单
 ├── mcp_config.json             # MCP 服务配置模板
 ├── server.py                   # 跨平台零依赖 Python MCP App 后端
-├── assets/logo.svg             # 插件图标
-├── ui/app.html                 # 苹果极简黑白单文件 UI
-├── skills/daily-poster/        # 配套工作流技能
-├── companion/seko/             # 随包附带 Seko OAuth 桥接插件（不含任何令牌）
+├── assets/
+│   └── logo.svg                # 插件矢量图标
+├── ui/
+│   └── app.html                # 苹果黑白极简单文件控制台界面
+├── skills/
+│   └── daily-poster/
+│       └── SKILL.md            # 配套工作流技能说明
+├── companion/
+│   └── seko/                   # 跨平台 Seko OAuth 桥接插件（不含任何令牌）
+│       ├── plugin.json
+│       ├── mcp_config.json
+│       └── seko_mcp_bridge.py
 ├── install.ps1                 # Windows 一键安装脚本
-└── install.sh                  # macOS / Linux 一键安装脚本
+├── install.sh                  # macOS / Linux 一键安装脚本
+├── README.md
+└── LICENSE
 ```
 
-## 安装前置条件
+---
 
-1. 已安装 **Antigravity** 桌面端。
-2. 已安装 **Python 3.10+**（Windows 安装时请勾选 `Add Python to PATH`）。本插件后端 **零第三方 Python 依赖**。
-3. 如需使用 Prompt Card 排版，请同时在以下目录放置 `prompt-card-maker` 技能（以及系统已安装 Chrome 或 Edge）：
+## 环境要求
+
+1. **Antigravity 桌面端**。
+2. **Python 3.10+**（Windows 安装时请勾选 `Add Python to PATH`）。本仓库全部 Python 脚本仅用标准库，**无需 `pip install`**。
+3. **可选依赖 · Prompt Card 排版**：将 `prompt-card-maker` 技能放置到对应目录，并确保本机已安装 Google Chrome 或 Microsoft Edge：
    - Windows：`%USERPROFILE%\.gemini\config\skills\prompt-card-maker\`
    - macOS：`~/.gemini/config/skills/prompt-card-maker/`
-4. 如需使用即梦高清放大，请先安装并登录官方 **`dreamina-canvas`** CLI，确保命令行可直接执行 `dreamina-canvas --help`。
+4. **可选依赖 · 即梦高清放大**：安装并登录官方 **`dreamina-canvas`** CLI，确保终端可直接执行 `dreamina-canvas --help`。
 
-## Windows 电脑安装步骤
+---
 
-1. 克隆仓库到本地任意目录：
+## Windows 安装
 
-   ```powershell
-   git clone https://github.com/liangfeiiiii/feis-daily-poster.git
-   cd feis-daily-poster
-   ```
+打开 PowerShell，依次执行：
 
-2. 运行一键安装脚本（自动探测当前 Python 路径，安装 `daily-poster` 与配套 `seko` 桥接插件）：
+```powershell
+# 1. 克隆仓库
+git clone https://github.com/liangfeiiiii/feis-daily-poster.git
+cd feis-daily-poster
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\install.ps1
-   ```
+# 2. 一键安装主插件与 Seko 桥接插件（自动写入当前 Python 路径）
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 
-3. 完成一次 Seko 账号 OAuth 登录授权（会自动弹出浏览器，点击确认即可）：
+# 3. 完成一次 Seko 账号 OAuth 登录（浏览器自动弹出，点击确认即可）
+python "$env:USERPROFILE\.gemini\config\plugins\seko\seko_mcp_bridge.py" --login
+```
 
-   ```powershell
-   python "$env:USERPROFILE\.gemini\config\plugins\seko\seko_mcp_bridge.py" --login
-   ```
+授权成功后令牌会保存在本地 `%USERPROFILE%\.gemini\config\plugins\seko\seko_token.json`，后续自动通过 `refresh_token` 续期。
 
-   授权成功后令牌会保存在本地 `%USERPROFILE%\.gemini\config\plugins\seko\seko_token.json`，后续自动通过 `refresh_token` 续期。
+重启 Antigravity 桌面端，在 **Plugins** 页确认 `daily-poster` 与 `seko` 均已启用，即可在左侧导航或右侧 `+` 菜单打开 **每日海报工坊**。
 
-4. 重启 Antigravity 桌面端，打开 **Plugins** 页面确认 `daily-poster` 与 `seko` 均已启用，即可在左侧栏或右侧 `+` 菜单打开 **每日海报工坊**。
+---
 
-## macOS / Linux 安装步骤
+## macOS 安装
 
 ```bash
 git clone https://github.com/liangfeiiiii/feis-daily-poster.git
@@ -70,29 +117,37 @@ chmod +x install.sh && ./install.sh
 python3 ~/.gemini/config/plugins/seko/seko_mcp_bridge.py --login
 ```
 
-重启或刷新 Antigravity 界面后即可使用。
+刷新或重启 Antigravity 界面后即可使用。
+
+---
 
 ## 可选环境变量
 
-如果你的本地输出目录或 Obsidian 仓库路径与默认不同，可在运行前配置以下环境变量：
+如果另一台电脑的输出目录或 Obsidian 仓库路径与默认位置不同，可通过环境变量覆盖：
 
 | 变量名 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `DAILY_POSTER_OUTPUT_ROOT` | `~/Downloads` | 当日成品文件夹根目录（自动建 `YYYYMMDD` 子目录） |
-| `DAILY_POSTER_ARCHIVE_MD` | `~/Documents/wiki/Inbox/【语录】自媒体网感.md` | 自媒体文案追加归档文件 |
+| `DAILY_POSTER_OUTPUT_ROOT` | `~/Downloads` | 当日成品根目录（自动创建 `YYYYMMDD` 子目录） |
+| `DAILY_POSTER_ARCHIVE_MD` | `~/Documents/wiki/Inbox/【语录】自媒体网感.md` | 自媒体文案追加归档路径 |
 | `DAILY_POSTER_WIKI_ASSETS` | `~/Documents/wiki/assets` | 解析 Obsidian `![[图片]]` 时的附加搜索目录 |
 | `DREAMINA_CANVAS_BIN` | 自动从 `PATH` 探测 | 显式指定 `dreamina-canvas(.exe)` 路径 |
 
+---
+
 ## 常见排障
 
-- **Windows 报错 `Not signed in to Seko`**：重新执行一次 `python "$env:USERPROFILE\.gemini\config\plugins\seko\seko_mcp_bridge.py" --login`，并在 Plugins 页重启 `seko` 服务。
-- **提示 `dreamina-canvas` 找不到**：确认 `dreamina-canvas` 已加入系统 `PATH`，或设置 `DREAMINA_CANVAS_BIN` 指向可执行文件。
-- **Seko 授权报错 `invalid_redirect_uri`**：必须使用本仓库内置的 `seko_mcp_bridge.py` 登录，不要直接把远程 URL 填进 `mcp_config.json`。
-- **拉取海报不想带水印**：请始终通过本插件的 `run_seko_poster` 下载，它走的是 `node.result.items[0].url` 原始无水印 PNG 直链。
+- **报错 `Not signed in to Seko`**：重新执行一次 `seko_mcp_bridge.py --login`，随后在 Plugins 页重启 `seko` 服务。
+- **Seko 授权报 `invalid_redirect_uri` 或 `Unauthorized`**：务必通过本仓库 `companion/seko/seko_mcp_bridge.py` 桥接，不要直接把远程 MCP URL 填进 `mcp_config.json`。
+- **提示找不到 `dreamina-canvas`**：确认已将其加入系统 `PATH`，或设置 `DREAMINA_CANVAS_BIN` 环境变量。
+- **下载的海报带水印**：始终通过插件内的 `run_seko_poster` 拉取，它走的是 `node.result.items[0].url` 原始无水印 PNG 直链。
+
+---
 
 ## 安全说明
 
-仓库 `.gitignore` 已默认排除 `seko_token.json`、`state.json` 与 `.env*`。任何本地授权令牌都不会被提交到 GitHub。
+仓库 `.gitignore` 已排除 `seko_token.json`、`state.json` 与 `.env*`，所有本地登录令牌与运行状态仅保存在本机，不会提交到 GitHub。
+
+---
 
 ## 许可证
 
