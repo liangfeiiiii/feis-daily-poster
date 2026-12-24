@@ -601,11 +601,61 @@ def tool_run_seko_poster(args: dict[str, Any]) -> dict[str, Any]:
         st["seko_canvas_date"] = date_str
     _save_state(st)
 
+    target_label = f"{node_label}_海报{res_label}"
     data = img_path.read_bytes()
     sha256 = hashlib.sha256(data).hexdigest()
     md5_b64 = base64.b64encode(hashlib.md5(data).digest()).decode("ascii")
+    # 确定性幂等键（不含时间戳），防止任何重试或 503 导致重复创建与重复扣费
+    stable_sig = hashlib.sha256(
+        f"{canvas_id}|{sha256}|{model_id}|{image_quality}|{resolution_type}|{vision_ratio_id}|{poster_prompt}".encode("utf-8")
+    ).hexdigest()[:20]
+    upload_key = f"dp-up-{sha256[:16]}"
+    gen_key = f"dp-gen-{stable_sig}"
+
+    # 硬防线：提交前先检查画布中是否已有同名节点在生成中或已完成，绝不重复提交
+    try:
+        ov = client.call_tool("get_canvas_overview", {"canvas_id": canvas_id})
+        existing_node = None
+        for n in (ov.get("canvas") or {}).get("nodes") or []:
+            if n.get("label") == target_label:
+                st_existing = (n.get("generation") or {}).get("status")
+                if st_existing in ("succeeded", "running", "queued", "pending", "processing"):
+                    existing_node = n
+                    break
+        if existing_node is not None:
+            ex_status = (existing_node.get("generation") or {}).get("status")
+            if ex_status == "succeeded":
+                ex_items = (existing_node.get("result") or {}).get("items") or []
+                if ex_items and ex_items[0].get("url"):
+                    image_url = ex_items[0]["url"]
+                    tmp_dir = Path(tempfile.gettempdir()) / "daily_poster_seko"
+                    tmp_dir.mkdir(parents=True, exist_ok=True)
+                    ext = Path(image_url.split("?")[0]).suffix or ".png"
+                    safe_name = re.sub(r'[\\/:*?"<>|]', "_", node_label)
+                    tmp_poster = tmp_dir / f"{safe_name}_seko_{res_label.lower()}{ext}"
+                    req = urllib.request.Request(image_url, headers={"User-Agent": "daily-poster/1.0"})
+                    with urllib.request.urlopen(req, timeout=120) as resp:
+                        tmp_poster.write_bytes(resp.read())
+                    w, h = _image_dims(tmp_poster)
+                    return {
+                        "canvas_id": canvas_id,
+                        "canvas_url": canvas_url,
+                        "operation_id": f"reused-{existing_node.get('id')}",
+                        "poster_path": str(tmp_poster),
+                        "poster_url": image_url,
+                        "size": _fmt_size(tmp_poster.stat().st_size),
+                        "dims": f"{w}×{h}" if w and h else "未知",
+                        "reused": True,
+                    }
+            raise RuntimeError(
+                f"画布中已存在任务「{target_label}」（当前状态：{ex_status}），已拦截重复提交以保护积分，请等待原任务完成。"
+            )
+    except RuntimeError:
+        raise
+    except Exception as e:
+        _log(f"预检查画布状态跳过: {e}")
+
     safe_upload_name = img_path.name if len(img_path.name) <= 80 else f"ref_{sha256[:12]}{img_path.suffix.lower()}"
-    upload_key = f"dp-up-{sha256[:16]}-{int(time.time())}"
     prep = client.call_tool("prepare_media_upload", {
         "canvas_id": canvas_id,
         "idempotency_key": upload_key,
@@ -642,7 +692,6 @@ def tool_run_seko_poster(args: dict[str, Any]) -> dict[str, Any]:
     if not ref_node_id:
         raise RuntimeError("Seko 上传处理超时")
 
-    gen_key = f"dp-gen-{sha256[:12]}-{int(time.time())}"
     gen = client.call_tool("generate_image", {
         "canvas_id": canvas_id,
         "prompt": poster_prompt,
@@ -652,7 +701,7 @@ def tool_run_seko_poster(args: dict[str, Any]) -> dict[str, Any]:
         "vision_ratio_id": vision_ratio_id,
         "ref_node_ids": [ref_node_id],
         "count": 1,
-        "node_label": f"{node_label}_海报{res_label}",
+        "node_label": target_label,
         "idempotency_key": gen_key,
     })
     op = gen["operation"]
