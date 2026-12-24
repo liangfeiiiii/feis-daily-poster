@@ -28,7 +28,7 @@
 - **面板配参 + 会话内 AI 思考执行**：点击底部 **「交给 AI 全流程执行」**，面板把所选参数与素材路径发入对话，由 AI 自动起中文主题文件名、写忠实中文翻译（`--` 参数原样保留）、串联全流程并撰写文案。
 - **Seko 全参数可调 + 原图无水印直链**：`Model` / `Quality` / `Resolution` / `Ratio` / `Prompt` 全部可调并自动记忆（默认 `gimage-2` / `low` / `1K` / `3:4`），免确认直跑，走 `node.result.items[0].url` 原始无水印 PNG 直链下载。
 - **即梦高清放大参数全可调 + 自动清理**：对齐即梦原生智能超清能力（`mode` / `resolution` / `detail` 可调，默认 `pro` / `2K` / `50`），成品落盘至 `~/Downloads/YYYYMMDD/` 后自动删除临时的 Seko 原海报。
-- **自媒体文案一键派单归档**：只需在面板填入可选的抖音每日任务标签与写作要求，AI 自动按 `social-media-copywriting` 撰写、跑 `de-ai-writing` 复评至 `≤ 2.0` 分并追加到 `【语录】自媒体网感.md`。
+- **自媒体文案一键派单归档**：只需在面板填入可选的抖音每日任务标签与写作要求，AI 自动按 `social-media-copywriting` 与 `feis-wx-svg` 撰写去 AI 味文案与标题（内置 23 项复评至 `≤ 2.0` 分且零 S 级信号）并追加到 `【语录】自媒体网感.md`。
 - **随包解决 Seko Windows/macOS 授权难题**：内置 `companion/seko/seko_mcp_bridge.py`，通过固定 `client_id` 与本地 loopback 回调完成 OAuth 2.0 PKCE 授权与自动续期。
 
 原创工作流与示例署名 **非叔的AIGC**。

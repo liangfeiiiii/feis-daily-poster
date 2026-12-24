@@ -937,7 +937,7 @@
       .map((im, i) => `${i + 1}. ${im.cardName || im.stem}: ${im.prompt.trim()}`)
       .join("\n");
     const lines = [
-      `请帮我撰写 ${d} 的自媒体图文文案（调用 social-media-copywriting 规范，并自动用 de-ai-writing 复评至 ≤2.0 分），然后直接追加归档到 /Users/macbook/Documents/wiki/Inbox/【语录】自媒体网感.md 的 ### ${d} 下。`,
+      `请帮我撰写 ${d} 的自媒体图文文案（调用 social-media-copywriting 规范与 feis-wx-svg 内置去 AI 味 23 项复评至 ≤2.0 分及 CMPP 标题方法），然后直接追加归档到 /Users/macbook/Documents/wiki/Inbox/【语录】自媒体网感.md 的 ### ${d} 下。`,
       `当日成品目录：/Users/macbook/Downloads/${d}`,
     ];
     if (taskTags) lines.push(`抖音每日任务必带标签：${taskTags}`);
@@ -1079,7 +1079,7 @@
       `2. 调用 run_prompt_cards 生成茶白 1536×2048 卡片到 /Users/macbook/Downloads/${d}/。`,
       `3. 调用 run_seko_poster（model=${model}, quality=${quality}, resolution=${resolution}, ratio=${state.ratio}, prompt="${sekoPrompt}"）免确认直跑并直链下载无水印临时海报。`,
       `4. 调用 run_dreamina_upscale（mode=${upMode}, resolution=${upRes}, detail=${upDetail}, delete_source=${delSrc}）放大到 /Users/macbook/Downloads/${d}/ 并自动删除临时原海报。`,
-      `5. 按 social-media-copywriting 撰写当日文案并调用 de-ai-writing 复评至 ≤2.0 分，然后调用 archive_copywriting 追加到 /Users/macbook/Documents/wiki/Inbox/【语录】自媒体网感.md 的 ### ${d} 下。`,
+      `5. 按 social-media-copywriting 与 feis-wx-svg 撰写当日去 AI 味文案与标题（内置 23 项复评至 ≤2.0 分且零 S 级信号），然后调用 archive_copywriting 追加到 /Users/macbook/Documents/wiki/Inbox/【语录】自媒体网感.md 的 ### ${d} 下。`,
     ];
     if (taskTags) lines.push(`抖音每日任务必带标签：${taskTags}`);
     if (brief) lines.push(`补充写作要求：${brief}`);
