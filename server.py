@@ -660,10 +660,16 @@ def tool_run_seko_poster(args: dict[str, Any]) -> dict[str, Any]:
     op_rev = op.get("revision", 1)
 
     if op.get("status") == "pending":
-        client.call_tool("confirm_generation", {
-            "operation_id": op_id,
-            "revision": op_rev,
-        })
+        try:
+            client.call_tool("confirm_generation", {
+                "operation_id": op_id,
+                "revision": op_rev,
+            })
+        except Exception as e:
+            # Seko 网关偶发 HTTP 503 但任务实际已提交，继续轮询 get_generation 核实
+            if "503" not in str(e) and "502" not in str(e) and "504" not in str(e):
+                raise
+            _log(f"confirm_generation 返回网关错误 ({e})，转入 get_generation 轮询核实...")
 
     image_url = None
     for _ in range(120):
