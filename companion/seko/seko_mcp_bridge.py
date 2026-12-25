@@ -35,7 +35,10 @@ def _save_token(data: dict[str, Any]) -> None:
     expires_in = int(data.get("expires_in", 3600))
     data["expires_at"] = time.time() + expires_in
     TOKEN_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.chmod(TOKEN_FILE, stat.S_IRUSR | stat.S_IWUSR)
+    try:
+        os.chmod(TOKEN_FILE, stat.S_IRUSR | stat.S_IWUSR)
+    except OSError:
+        pass
 
 
 def _load_token() -> Optional[dict[str, Any]]:
@@ -88,7 +91,7 @@ def _get_valid_access_token() -> str:
     tok = _load_token()
     if not tok or not tok.get("access_token"):
         raise RuntimeError(
-            f"Not signed in to Seko. Run: python3 \"{Path(__file__).resolve()}\" --login"
+            f"Not signed in to Seko. Run: \"{sys.executable}\" \"{Path(__file__).resolve()}\" --login"
         )
     if time.time() >= float(tok.get("expires_at", 0)) - 60:
         tok = _refresh_token(tok)
@@ -288,6 +291,11 @@ def run_bridge() -> int:
 
 
 def main() -> int:
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     if len(sys.argv) > 1 and sys.argv[1] == "--login":
         return do_login()
     return run_bridge()

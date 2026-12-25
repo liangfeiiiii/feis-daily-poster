@@ -43,16 +43,25 @@ def _find_dreamina_bin() -> str:
     env_bin = os.environ.get("DREAMINA_CANVAS_BIN")
     if env_bin and Path(env_bin).exists():
         return env_bin
-    for name in ("dreamina-canvas", "dreamina-canvas.exe"):
+    for name in ("dreamina-canvas.exe", "dreamina-canvas.cmd", "dreamina-canvas"):
         found = shutil.which(name)
         if found:
             return found
     candidates = [
-        Path.home() / ".local" / "bin" / "dreamina-canvas",
         Path.home() / ".local" / "bin" / "dreamina-canvas.exe",
+        Path.home() / ".local" / "bin" / "dreamina-canvas",
+        Path.home() / ".dreamina-canvas" / "bin" / "dreamina-canvas.exe",
     ]
-    if IS_WINDOWS and os.environ.get("LOCALAPPDATA"):
-        candidates.append(Path(os.environ["LOCALAPPDATA"]) / "dreamina-canvas" / "dreamina-canvas.exe")
+    if IS_WINDOWS:
+        if os.environ.get("LOCALAPPDATA"):
+            la = Path(os.environ["LOCALAPPDATA"])
+            candidates.extend([
+                la / "dreamina-canvas" / "dreamina-canvas.exe",
+                la / "dreamina-canvas" / "bin" / "dreamina-canvas.exe",
+                la / "Programs" / "dreamina-canvas" / "dreamina-canvas.exe",
+            ])
+        if os.environ.get("APPDATA"):
+            candidates.append(Path(os.environ["APPDATA"]) / "npm" / "dreamina-canvas.cmd")
     for c in candidates:
         if c.exists():
             return str(c)
@@ -253,9 +262,21 @@ class SekoClient:
 
 
 def _run_dreamina(args: list[str], timeout: int = 300) -> dict[str, Any]:
-    bin_path = DREAMINA_BIN if os.path.exists(DREAMINA_BIN) else "dreamina-canvas"
+    bin_path = _find_dreamina_bin()
+    if not os.path.exists(bin_path) and not shutil.which(bin_path):
+        raise RuntimeError(
+            "未检测到即梦官方 CLI (dreamina-canvas)。请先在 PowerShell 安装并登录："
+            "irm https://jimeng.jianying.com/canvas-cli/install.ps1 | iex"
+        )
     cmd = [bin_path] + args + ["--non-interactive", "--format", "json"]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    proc = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+    )
     raw = (proc.stdout or "").strip()
     data: dict[str, Any] = {}
     if raw:
@@ -319,8 +340,11 @@ def tool_get_state(args: dict[str, Any]) -> dict[str, Any]:
         "upscale_mode": st.get("upscale_mode", "pro"),
         "upscale_detail": st.get("upscale_detail", 50),
         "upscale_delete_source": st.get("upscale_delete_source", True),
+        "output_root": str(DOWNLOADS_ROOT),
         "output_dir": str(out_dir),
         "archive_md": str(ARCHIVE_MD),
+        "wiki_assets": str(WIKI_ASSETS_DIR),
+        "platform": "windows" if IS_WINDOWS else ("mac" if IS_MAC else "linux"),
         "seko_fixed_prompt": st.get("seko_prompt", SEKO_FIXED_PROMPT),
         "seko_prompt": st.get("seko_prompt", SEKO_FIXED_PROMPT),
         "outputs": outputs,
@@ -348,15 +372,20 @@ def _scan_output_files(out_dir: Path) -> list[dict[str, Any]]:
 
 
 def _resolve_md_image(raw_ref: str, md_dir: Path) -> Optional[Path]:
-    ref = urllib.parse.unquote(raw_ref.strip()).split("|")[0].strip().strip("<>")
+    ref = raw_ref.strip()
+    if re.search(r'\s+["\'].*["\']$', ref):
+        ref = re.sub(r'\s+["\'].*["\']$', "", ref).strip()
+    ref = urllib.parse.unquote(ref).split("|")[0].strip().strip("<>")
     if not ref or ref.startswith(("http://", "https://", "data:")):
         return None
     p = Path(ref).expanduser()
     candidates = [p] if p.is_absolute() else [
         md_dir / ref,
+        md_dir.parent / ref,
         md_dir / "assets" / ref,
         md_dir.parent / "assets" / ref,
         WIKI_ASSETS_DIR / ref,
+        WIKI_ASSETS_DIR.parent / ref,
     ]
     for c in candidates:
         if c.is_file() and c.suffix.lower() in IMAGE_EXTS:
@@ -520,6 +549,7 @@ def tool_run_prompt_cards(args: dict[str, Any]) -> dict[str, Any]:
         raise RuntimeError(f"未找到 make_card.py: {MAKE_CARD_SCRIPT}")
 
     payload = []
+    missing_prompts: list[str] = []
     for it in items:
         img_path = str(it.get("path") or it.get("img") or "").strip()
         prompt = str(it.get("prompt") or "").strip()
@@ -527,20 +557,28 @@ def tool_run_prompt_cards(args: dict[str, Any]) -> dict[str, Any]:
         name = str(it.get("name") or Path(img_path).stem).strip()
         if not img_path or not os.path.isfile(img_path):
             raise RuntimeError(f"图片不存在: {img_path}")
+        if not prompt:
+            missing_prompts.append(Path(img_path).name)
+            continue
         payload.append({
             "img": img_path,
             "name": name,
-            "prompt": prompt or "cinematic film still",
-            "zh": zh or prompt or "电影感画面",
+            "prompt": prompt,
+            "zh": zh or prompt,
             "date": date_str,
             "out_dir": str(out_dir),
         })
+    if missing_prompts:
+        preview = "、".join(missing_prompts[:3]) + (f" 等 {len(missing_prompts)} 张" if len(missing_prompts) > 3 else "")
+        raise RuntimeError(f"缺少提示词，无法生成 Prompt Card：{preview}。请先导入含提示词的 .md 文档或补填提示词。")
 
     proc = subprocess.run(
         [sys.executable, str(MAKE_CARD_SCRIPT)],
         input=json.dumps(payload, ensure_ascii=False),
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=300,
     )
     ok_paths: list[str] = []
@@ -648,7 +686,7 @@ def tool_run_seko_poster(args: dict[str, Any]) -> dict[str, Any]:
                         "reused": True,
                     }
             raise RuntimeError(
-                f"画布中已存在任务「{target_label}」（当前状态：{ex_status}），已拦截重复提交以保护积分，请等待原任务完成。"
+                f"画布中已存在任务“{target_label}”（当前状态：{ex_status}），已拦截重复提交以保护积分，请等待原任务完成。"
             )
     except RuntimeError:
         raise
@@ -772,6 +810,7 @@ def tool_run_dreamina_upscale(args: dict[str, Any]) -> dict[str, Any]:
     except Exception:
         detail = 50
     target_name = re.sub(r'[\\/:*?"<>|]', "_", str(args.get("target_name") or poster_path.stem).strip())
+    suffix_raw = re.sub(r'[\\/:*?"<>|]', "_", str(args.get("suffix") or "海报").strip()) or "海报"
     delete_source = bool(args.get("delete_source", True))
 
     st = _load_state()
@@ -817,10 +856,10 @@ def tool_run_dreamina_upscale(args: dict[str, Any]) -> dict[str, Any]:
     if not res_id:
         raise RuntimeError(f"未能获取即梦放大结果 resourceId: {json.dumps(upscale_resp, ensure_ascii=False)[:300]}")
 
-    out_path = out_dir / f"{target_name}_海报_{res_tier}.png"
+    out_path = out_dir / f"{target_name}_{suffix_raw}_{res_tier}.png"
     i = 2
     while out_path.exists():
-        out_path = out_dir / f"{target_name}_海报_{res_tier}_{i}.png"
+        out_path = out_dir / f"{target_name}_{suffix_raw}_{res_tier}_{i}.png"
         i += 1
 
     _run_dreamina([
@@ -829,8 +868,15 @@ def tool_run_dreamina_upscale(args: dict[str, Any]) -> dict[str, Any]:
         "--output", str(out_path),
     ], timeout=180)
 
+    # 安全校验：只允许自动删除系统临时目录中的 Seko 临时海报，绝不误删用户目录原图
+    seko_tmp_root = (Path(tempfile.gettempdir()) / "daily_poster_seko").resolve()
+    try:
+        is_seko_temp = poster_path.resolve().is_relative_to(seko_tmp_root)
+    except Exception:
+        is_seko_temp = False
+
     deleted_source = False
-    if delete_source and poster_path.exists():
+    if delete_source and is_seko_temp and poster_path.exists():
         try:
             poster_path.unlink()
             deleted_source = True
@@ -862,16 +908,21 @@ def tool_check_and_archive(args: dict[str, Any]) -> dict[str, Any]:
         raise RuntimeError("标题和正文不能为空。")
 
     hits = [w for w in BANNED_WORDS if w in (title + body)]
+    target_md = Path(str(args.get("archive_path")).strip()).expanduser() if args.get("archive_path") else ARCHIVE_MD
     if args.get("save", True):
-        ARCHIVE_MD.parent.mkdir(parents=True, exist_ok=True)
-        block = f"\n\n---\n\n### {date_str}\n\n{title}\n\n{body}\n"
+        target_md.parent.mkdir(parents=True, exist_ok=True)
+        existing_non_empty = target_md.exists() and bool(target_md.read_text(encoding="utf-8", errors="replace").strip())
+        if existing_non_empty:
+            block = f"\n\n---\n\n### {date_str}\n\n{title}\n\n{body}\n"
+        else:
+            block = f"# 自媒体文案归档\n\n### {date_str}\n\n{title}\n\n{body}\n"
         if tags:
             block += f"\n{tags}\n"
-        with ARCHIVE_MD.open("a", encoding="utf-8") as f:
+        with target_md.open("a", encoding="utf-8") as f:
             f.write(block)
     return {
         "saved": bool(args.get("save", True)),
-        "archive_path": str(ARCHIVE_MD),
+        "archive_path": str(target_md),
         "date": date_str,
         "banned_hits": hits,
     }
@@ -1008,19 +1059,19 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "pick_folder",
         "title": "选择图片文件夹",
-        "description": "弹出 macOS 文件夹选择器并扫描图片元数据（零视觉 token）。",
+        "description": "弹出系统文件夹选择器并扫描图片元数据（零视觉 token）。",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "pick_files",
         "title": "选择图片文件",
-        "description": "弹出 macOS 文件选择器导入单张或多张图片元数据（零视觉 token）。",
+        "description": "弹出系统文件选择器导入单张/多张图片或 Markdown 文档元数据（零视觉 token）。",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "scan_images",
         "title": "扫描文件夹图片",
-        "description": "仅读取本地文件夹内图片的文件名、大小与分辨率（绝不读取图像内容）。",
+        "description": "仅读取本地文件夹或 .md 文档内图片的文件名、大小、分辨率与附近提示词（绝不读取图像内容）。",
         "inputSchema": {
             "type": "object",
             "properties": {"folder_path": {"type": "string"}},
@@ -1030,7 +1081,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "run_prompt_cards",
         "title": "生成 Prompt Card",
-        "description": "批量渲染 1536×2048 茶白提示词卡片到 ~/Downloads/YYYYMMDD/。",
+        "description": "批量渲染 1536×2048 茶白提示词卡片到 ~/Downloads/YYYYMMDD/（可通过 DAILY_POSTER_OUTPUT_ROOT 覆盖）。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -1062,12 +1113,13 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "run_dreamina_upscale",
         "title": "即梦双档 2K 放大",
-        "description": "调用即梦超清/智能超清（可选 pro/normal、2K/4K/8K、detail 1..100）放大海报，保存到 ~/Downloads/YYYYMMDD/ 并可选删除临时 1K 原海报。",
+        "description": "调用即梦超清/智能超清（可选 pro/normal、2K/4K/8K、detail 1..100）放大任意本地图片或 Seko 临时海报，保存到 ~/Downloads/YYYYMMDD/，仅自动删除系统临时目录中的 Seko 原海报，绝不删除用户原图。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "poster_path": {"type": "string"},
                 "target_name": {"type": "string"},
+                "suffix": {"type": "string"},
                 "mode": {"type": "string"},
                 "resolution": {"type": "string"},
                 "detail": {"type": "integer"},
@@ -1080,7 +1132,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "archive_copywriting",
         "title": "检查并归档自媒体文案",
-        "description": "检查违禁词并按 ### YYYYMMDD 追加到【语录】自媒体网感.md。",
+        "description": "检查违禁词并按 ### YYYYMMDD 追加到【语录】自媒体网感.md（支持 archive_path 覆盖）。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -1088,6 +1140,7 @@ TOOLS: list[dict[str, Any]] = [
                 "title": {"type": "string"},
                 "body": {"type": "string"},
                 "tags": {"type": "string"},
+                "archive_path": {"type": "string"},
                 "save": {"type": "boolean"},
             },
             "required": ["title", "body"],
@@ -1096,13 +1149,13 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "open_output_folder",
         "title": "打开当日成品目录",
-        "description": "在 Finder 中打开 ~/Downloads/YYYYMMDD/。",
+        "description": "在系统文件管理器（Finder / 资源管理器）中打开当日成品目录。",
         "inputSchema": {"type": "object", "properties": {"date": {"type": "string"}}},
     },
     {
         "name": "list_outputs",
         "title": "列出当日成品",
-        "description": "列出 ~/Downloads/YYYYMMDD/ 中的卡片与高清海报。",
+        "description": "列出当日成品目录中的卡片与高清海报。",
         "inputSchema": {"type": "object", "properties": {"date": {"type": "string"}}},
     },
 ]
@@ -1229,6 +1282,11 @@ def _handle(msg: dict[str, Any]) -> Optional[dict[str, Any]]:
 
 
 def main() -> int:
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     for line in sys.stdin:
         line = line.strip()
         if not line:
