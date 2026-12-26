@@ -2,7 +2,7 @@
   "name": "daily-poster",
   "displayName": "每日海报工坊",
   "version": "1.0.0",
-  "description": "串联 Prompt Card 排版、Seko G2 海报生成（low/1K）、即梦双档 2K 高清放大与自媒体文案归档的苹果极简黑白工作流插件。",
+  "description": "一体化自媒体创作工作台：内置 Prompt Card 排版、Seko 画布与海报生成、即梦双档 2K 高清放大与自媒体文案归档（Sidecar + CLI，无需 MCP）。",
   "author": {
     "name": "FS Design"
   },

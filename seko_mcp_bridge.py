@@ -25,6 +25,7 @@ AUTH_URL = "https://seko.sensetime.com/seko-api/auth/oauth2/authorize"
 TOKEN_URL = "https://seko.sensetime.com/seko-api/auth/oauth2/token"
 CLIENT_ID = "seko-codex-plugin"
 TOKEN_FILE = Path(__file__).resolve().parent / "seko_token.json"
+LEGACY_TOKEN_FILE = Path.home() / ".gemini" / "config" / "plugins" / "seko" / "seko_token.json"
 
 
 def _log(msg: str) -> None:
@@ -42,10 +43,17 @@ def _save_token(data: dict[str, Any]) -> None:
 
 
 def _load_token() -> Optional[dict[str, Any]]:
-    if not TOKEN_FILE.exists():
+    target = TOKEN_FILE if TOKEN_FILE.exists() else (LEGACY_TOKEN_FILE if LEGACY_TOKEN_FILE.exists() else None)
+    if target is None:
         return None
     try:
-        return json.loads(TOKEN_FILE.read_text(encoding="utf-8"))
+        data = json.loads(target.read_text(encoding="utf-8"))
+        if target == LEGACY_TOKEN_FILE and not TOKEN_FILE.exists():
+            try:
+                _save_token(dict(data))
+            except Exception:
+                pass
+        return data
     except Exception:
         return None
 

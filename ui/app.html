@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>每日海报工坊</title>
+<script src="/preload.js"></script>
 <style>
   :root {
     --bg: #f6f6f7;
@@ -985,10 +986,7 @@
 
 <script>
 (() => {
-  // Minimal MCP Apps JSON-RPC bridge over postMessage
-  let nextId = 1;
-  const pending = new Map();
-  let hostCapabilities = {};
+  // Sidecar HTTP + Agent bridge (no MCP required)
   let state = {
     mode: "auto",
     ratio: "3:4",
@@ -997,7 +995,7 @@
     tempPosters: [], // [{name, path}]
     date: "",
     outputRoot: "~/Downloads",
-    archiveMd: "/Users/macbook/Documents/wiki/Inbox/【语录】自媒体网感.md",
+    archiveMd: "~/Documents/wiki/Inbox/【语录】自媒体网感.md",
     platform: "mac",
     busy: false,
   };
@@ -1008,51 +1006,59 @@
     return `${root}${sep}${d || state.date || "YYYYMMDD"}`;
   }
 
-  function post(msg) {
-    window.parent.postMessage(msg, "*");
-  }
-  function rpc(method, params) {
-    return new Promise((resolve, reject) => {
-      const id = nextId++;
-      pending.set(id, { resolve, reject });
-      post({ jsonrpc: "2.0", id, method, params });
+  function sidecarFetch(url, options) {
+    if (window.sidecar && typeof window.sidecar.fetch === "function") {
+      return window.sidecar.fetch(url, options);
+    }
+    return fetch(url, {
+      ...options,
+      headers: { "Content-Type": "application/json", ...(options && options.headers ? options.headers : {}) },
     });
   }
+
   async function callTool(name, args = {}) {
-    const res = await rpc("tools/call", { name, arguments: args });
-    if (res && res.isError) {
-      const msg = (res.content || []).map(c => c.text || "").join(" ") || "工具执行失败";
-      throw new Error(msg);
+    const res = await sidecarFetch("/api/tool", {
+      method: "POST",
+      body: JSON.stringify({ name, arguments: args }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok || payload.ok === false || payload.error) {
+      throw new Error(payload.error || `工具执行失败 (HTTP ${res.status})`);
     }
-    if (res && res.structuredContent) return res.structuredContent;
-    const txt = (res && res.content || []).find(c => c.type === "text");
-    if (txt) {
-      try { return JSON.parse(txt.text); } catch { return { text: txt.text }; }
+    return payload.data !== undefined ? payload.data : payload;
+  }
+
+  async function sendToConversation(promptText) {
+    if (window.sidecar && window.sidecar.agent && typeof window.sidecar.agent.sendMessage === "function" && window.sidecar.conversationId) {
+      await window.sidecar.agent.sendMessage(promptText);
+      return true;
     }
-    return res;
+    return false;
+  }
+
+  function applyThemeFromVars(vars) {
+    const bg = (vars && (vars["--background"] || vars["--color-background-primary"])) || "";
+    const m = /^#([0-9a-f]{6})$/i.exec(bg.trim());
+    if (m) {
+      const hex = m[1];
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      if (lum < 0.5) document.documentElement.setAttribute("data-theme", "dark");
+      else document.documentElement.removeAttribute("data-theme");
+    }
   }
 
   window.addEventListener("message", (ev) => {
     const d = ev.data;
     if (!d || typeof d !== "object") return;
-    if (d.id !== undefined && pending.has(d.id)) {
-      const p = pending.get(d.id);
-      pending.delete(d.id);
-      if (d.error) p.reject(new Error(d.error.message || "RPC Error"));
-      else p.resolve(d.result);
-      return;
-    }
-    if (d.method === "ui/notifications/host-context-changed") {
-      applyContext(d.params || {});
-    } else if (d.method === "ui/notifications/tool-result") {
-      const sc = d.params && d.params.structuredContent;
-      if (sc && sc.date) hydrate(sc);
+    if (d.type === "theme-change" && d.payload && d.payload.cssVariables) {
+      applyThemeFromVars(d.payload.cssVariables);
     }
   });
-
-  function applyContext(ctx) {
-    if (ctx.theme === "dark") document.documentElement.setAttribute("data-theme", "dark");
-    else if (ctx.theme === "light") document.documentElement.removeAttribute("data-theme");
+  if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+    document.documentElement.setAttribute("data-theme", "dark");
   }
 
   const $ = (id) => document.getElementById(id);
@@ -1436,19 +1442,20 @@
 
     const promptText = lines.join("\n\n");
     setStep(4, "running", "正在发送撰稿任务给对话中的 AI...");
-    if (hostCapabilities && hostCapabilities.message) {
-      await rpc("ui/message", {
-        role: "user",
-        content: [{ type: "text", text: promptText }],
-      });
-      setStep(4, "done", `已发送给 AI 撰稿，将按 ### ${d} 往后追加到归档文档`);
-    } else {
-      try {
-        await navigator.clipboard.writeText(promptText);
-        setStep(4, "done", "当前视图不支持直发对话，已将撰稿指令复制到剪贴板，粘贴回对话即可");
-      } catch {
-        setStep(4, "", "请在对话中发送当日撰稿要求，由 AI 撰稿并归档");
+    try {
+      const sent = await sendToConversation(promptText);
+      if (sent) {
+        setStep(4, "done", `已发送给 AI 撰稿，将按 ### ${d} 往后追加到归档文档`);
+        return;
       }
+    } catch (e) {
+      log("直发对话失败，改为复制到剪贴板: " + e.message);
+    }
+    try {
+      await navigator.clipboard.writeText(promptText);
+      setStep(4, "done", "已将撰稿指令复制到剪贴板，粘贴回对话即可");
+    } catch {
+      setStep(4, "", "请在对话中发送当日撰稿要求，由 AI 撰稿并归档");
     }
   }
 
@@ -1671,16 +1678,17 @@
     if (brief) lines.push(`补充写作要求：${brief}`);
     const promptText = lines.join("\n");
 
-    if (hostCapabilities && hostCapabilities.message) {
-      await rpc("ui/message", {
-        role: "user",
-        content: [{ type: "text", text: promptText }],
-      });
-      log("已发送全流程指令给对话中的 AI 执行");
-    } else {
-      await navigator.clipboard.writeText(promptText);
-      log("已复制全流程指令到剪贴板，粘贴回对话即可");
+    try {
+      const sent = await sendToConversation(promptText);
+      if (sent) {
+        log("已发送全流程指令给对话中的 AI 执行");
+        return;
+      }
+    } catch (e) {
+      log("直发对话失败，改为复制到剪贴板: " + e.message);
     }
+    await navigator.clipboard.writeText(promptText);
+    log("已复制全流程指令到剪贴板，粘贴回对话即可");
   }));
 
   $("btnRefreshOut").addEventListener("click", () => wrap(async () => {
@@ -1691,18 +1699,10 @@
   $("btnOpenOut").addEventListener("click", openFn);
   $("btnDockOpen").addEventListener("click", openFn);
 
-  // Initialize MCP App handshake
+  // Initialize Sidecar UI
   syncActionGuards();
   (async () => {
     try {
-      const init = await rpc("ui/initialize", {
-        protocolVersion: "2025-11-21",
-        appInfo: { name: "daily-poster", version: "1.0.0" },
-        appCapabilities: {},
-      });
-      if (init && init.hostCapabilities) hostCapabilities = init.hostCapabilities;
-      if (init && init.hostContext) applyContext(init.hostContext);
-      post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
       const st = await callTool("get_state");
       hydrate(st);
     } catch (e) {

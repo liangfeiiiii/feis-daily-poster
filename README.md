@@ -5,14 +5,14 @@
 > **面向 Antigravity 的每日海报自动化工作流插件**
 > 把「素材 / MD 文档 → Prompt Card → Seko 海报 → 即梦 2K 高清放大 → 自媒体文案归档」封装成苹果极简黑白控制台，全程零视觉 Token，支持 macOS 与 Windows 双端运行
 
-[![Antigravity Plugin](https://img.shields.io/badge/Antigravity-MCP%20App%20Plugin-1D1D1F)](#快速开始)
+[![Antigravity Plugin](https://img.shields.io/badge/Antigravity-Sidecar%20%2B%20CLI%20Plugin-1D1D1F)](#快速开始)
 [![Platform](https://img.shields.io/badge/平台支持-macOS%20%7C%20Windows-0071E3)](#windows-安装)
 [![Zero Deps](https://img.shields.io/badge/Python-零第三方依赖-30D158)](#环境要求)
 [![License](https://img.shields.io/badge/License-MIT-FF8C00)](LICENSE)
 
 <br>
 
-**克隆这一个仓库，带走双插件组合：每日海报工坊主插件 + 跨平台 Seko OAuth 桥接插件（不含任何本地令牌）。**
+**克隆这一个仓库，安装一个一体化工作台插件（内置 Seko OAuth 桥接与 CLI，不含任何本地令牌，无需单独安装 Seko 插件）。**
 
 [核心特性](#核心特性) · [工作流程](#工作流程) · [目录结构](#目录结构) · [环境要求](#环境要求) · [Windows 安装](#windows-安装) · [macOS 安装](#macos-安装) · [常见排障](#常见排障) · [许可证](#许可证)
 
@@ -22,14 +22,14 @@
 
 ## 核心特性
 
-- **苹果风黑白极简控制台**：单文件自包含 HTML，非衬线字体栈（`SF Pro` / `PingFang SC`），大留白与 `1px` 精细描边，自动适配深浅色模式，挂载在 Antigravity 左侧全局栏与右侧 `+` 面板。
+- **苹果风黑白极简控制台**：基于 Antigravity 原生 Sidecar 面板（无需 MCP），单文件自包含 HTML，非衬线字体栈（`SF Pro` / `PingFang SC`），大留白与 `1px` 精细描边，自动适配深浅色模式，挂载在 Antigravity 右侧面板。
 - **支持 MD 文档与文件夹直导**：直接选择 `.md` 文档、图片文件夹或单图，自动解析标准 Markdown `![alt](path)`、Obsidian `![[image.png]]` 与 `<img src="...">`，提取文档日期与附近提示词。
 - **全程零视觉 Token**：后端只读取文件名、字节数和图片尺寸元数据（macOS 走 `sips`，Windows 走纯 Python PNG/JPEG 头部解析），绝不把大图内容读取进模型上下文。
 - **面板配参 + 会话内 AI 思考执行**：点击底部 **「交给 AI 全流程执行」**，面板把所选参数与素材路径发入对话，由 AI 自动起中文主题文件名、写忠实中文翻译（`--` 参数原样保留）、串联全流程并撰写文案。
 - **Seko 全参数可调 + 原图无水印直链**：`Model` / `Quality` / `Resolution` / `Ratio` / `Prompt` 全部可调并自动记忆（默认 `gimage-2` / `low` / `1K` / `3:4`），免确认直跑，走 `node.result.items[0].url` 原始无水印 PNG 直链下载。
 - **即梦高清放大参数全可调 + 自动清理**：对齐即梦原生智能超清能力（`mode` / `resolution` / `detail` 可调，默认 `pro` / `2K` / `50`），成品落盘至 `~/Downloads/YYYYMMDD/` 后自动删除临时的 Seko 原海报。
 - **自媒体文案一键派单归档**：只需在面板填入可选的抖音每日任务标签与写作要求，AI 自动按 `social-media-copywriting` 与 `feis-wx-svg` 撰写去 AI 味文案与标题（内置 23 项复评至 `≤ 2.0` 分且零 S 级信号）并追加到 `【语录】自媒体网感.md`。
-- **随包解决 Seko Windows/macOS 授权难题**：内置 `companion/seko/seko_mcp_bridge.py`，通过固定 `client_id` 与本地 loopback 回调完成 OAuth 2.0 PKCE 授权与自动续期。
+- **随包解决 Seko Windows/macOS 授权难题**：内置 `seko_mcp_bridge.py` 与 `seko_cli.py`，直接集成在 `daily-poster` 单个插件内，通过固定 `client_id` 与本地 loopback 回调完成 OAuth 2.0 PKCE 授权与自动续期。
 
 原创工作流与示例署名 **非叔的AIGC**。
 
@@ -52,21 +52,21 @@ flowchart LR
 
 ```text
 feis-daily-poster/
-├── plugin.json                 # Antigravity 主插件清单
-├── mcp_config.json             # MCP 服务配置模板
-├── server.py                   # 跨平台零依赖 Python MCP App 后端
+├── plugin.json                 # Antigravity 一体化插件清单
+├── server.py                   # 跨平台零依赖 Python CLI 后端
+├── seko_mcp_bridge.py          # 内置 Seko OAuth 2.0 PKCE 授权与接口桥接
+├── seko_cli.py                 # 内置 Seko 命令行入口
+├── sidecars/
+│   └── panel/
+│       ├── sidecar.json        # Antigravity Sidecar 面板清单（无需 MCP）
+│       └── main.mjs            # Sidecar HTTP 服务与前端桥接
 ├── assets/
 │   └── logo.svg                # 插件矢量图标
 ├── ui/
 │   └── app.html                # 苹果黑白极简单文件控制台界面
 ├── skills/
 │   └── daily-poster/
-│       └── SKILL.md            # 配套工作流技能说明
-├── companion/
-│   └── seko/                   # 跨平台 Seko OAuth 桥接插件（不含任何令牌）
-│       ├── plugin.json
-│       ├── mcp_config.json
-│       └── seko_mcp_bridge.py
+│       └── SKILL.md            # 配套工作流与 Seko 技能说明
 ├── install.ps1                 # Windows 一键安装脚本
 ├── install.sh                  # macOS / Linux 一键安装脚本
 ├── README.md
@@ -77,7 +77,7 @@ feis-daily-poster/
 
 ## 环境要求
 
-1. **Antigravity 桌面端**。
+1. **Antigravity 桌面端** + **Node.js 20+**（用于运行 Sidecar 面板）。
 2. **Python 3.10+**（Windows 安装时请勾选 `Add Python to PATH`）。本仓库全部 Python 脚本仅用标准库，**无需 `pip install`**。
 3. **可选依赖 · Prompt Card 排版**：将 `prompt-card-maker` 技能放置到对应目录，并确保本机已安装 Google Chrome 或 Microsoft Edge：
    - Windows：`%USERPROFILE%\.gemini\config\skills\prompt-card-maker\`
@@ -95,16 +95,16 @@ feis-daily-poster/
 git clone https://github.com/liangfeiiiii/feis-daily-poster.git
 cd feis-daily-poster
 
-# 2. 一键安装主插件与 Seko 桥接插件（自动写入当前 Python 路径）
+# 2. 一键安装一体化插件（自动探测 Python 并清理旧版独立 seko 插件）
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 # 3. 完成一次 Seko 账号 OAuth 登录（浏览器自动弹出，点击确认即可）
-python "$env:USERPROFILE\.gemini\config\plugins\seko\seko_mcp_bridge.py" --login
+python "$env:USERPROFILE\.gemini\config\plugins\daily-poster\seko_cli.py" login
 ```
 
-授权成功后令牌会保存在本地 `%USERPROFILE%\.gemini\config\plugins\seko\seko_token.json`，后续自动通过 `refresh_token` 续期。
+授权成功后令牌会保存在本地 `%USERPROFILE%\.gemini\config\plugins\daily-poster\seko_token.json`，后续自动通过 `refresh_token` 续期。
 
-重启 Antigravity 桌面端，在 **Plugins** 页确认 `daily-poster` 与 `seko` 均已启用，即可在左侧导航或右侧 `+` 菜单打开 **每日海报工坊**。
+重启 Antigravity 桌面端，在 **Plugins** 页确认 `daily-poster` 已启用，即可在右侧面板打开 **每日海报工坊**。
 
 ---
 
@@ -114,7 +114,7 @@ python "$env:USERPROFILE\.gemini\config\plugins\seko\seko_mcp_bridge.py" --login
 git clone https://github.com/liangfeiiiii/feis-daily-poster.git
 cd feis-daily-poster
 chmod +x install.sh && ./install.sh
-python3 ~/.gemini/config/plugins/seko/seko_mcp_bridge.py --login
+python3 ~/.gemini/config/plugins/daily-poster/seko_cli.py login
 ```
 
 刷新或重启 Antigravity 界面后即可使用。
@@ -136,8 +136,8 @@ python3 ~/.gemini/config/plugins/seko/seko_mcp_bridge.py --login
 
 ## 常见排障
 
-- **报错 `Not signed in to Seko`**：重新执行一次 `seko_mcp_bridge.py --login`，随后在 Plugins 页重启 `seko` 服务。
-- **Seko 授权报 `invalid_redirect_uri` 或 `Unauthorized`**：务必通过本仓库 `companion/seko/seko_mcp_bridge.py` 桥接，不要直接把远程 MCP URL 填进 `mcp_config.json`。
+- **报错 `Not signed in to Seko`**：重新执行一次 `daily-poster/seko_cli.py login`。
+- **Seko 授权报 `invalid_redirect_uri` 或 `Unauthorized`**：使用插件内置的 `seko_cli.py login` 完成 OAuth 授权。
 - **提示找不到 `dreamina-canvas`**：确认已将其加入系统 `PATH`，或设置 `DREAMINA_CANVAS_BIN` 环境变量。
 - **下载的海报带水印**：始终通过插件内的 `run_seko_poster` 拉取，它走的是 `node.result.items[0].url` 原始无水印 PNG 直链。
 

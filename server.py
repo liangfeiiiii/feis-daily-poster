@@ -29,7 +29,8 @@ APP_URI = "ui://daily-poster/app.html"
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 
-SEKO_BRIDGE_PATH = Path.home() / ".gemini" / "config" / "plugins" / "seko" / "seko_mcp_bridge.py"
+SEKO_BRIDGE_PATH = PLUGIN_ROOT / "seko_mcp_bridge.py"
+LEGACY_SEKO_BRIDGE_PATH = Path.home() / ".gemini" / "config" / "plugins" / "seko" / "seko_mcp_bridge.py"
 MAKE_CARD_SCRIPT = Path.home() / ".gemini" / "config" / "skills" / "prompt-card-maker" / "scripts" / "make_card.py"
 DOWNLOADS_ROOT = Path(os.environ.get("DAILY_POSTER_OUTPUT_ROOT") or (Path.home() / "Downloads"))
 WIKI_ASSETS_DIR = Path(os.environ.get("DAILY_POSTER_WIKI_ASSETS") or (Path.home() / "Documents" / "wiki" / "assets"))
@@ -210,9 +211,10 @@ def _fmt_size(n: int) -> str:
 
 
 def _load_seko_bridge():
-    if not SEKO_BRIDGE_PATH.exists():
+    bridge_path = SEKO_BRIDGE_PATH if SEKO_BRIDGE_PATH.exists() else LEGACY_SEKO_BRIDGE_PATH
+    if not bridge_path.exists():
         raise RuntimeError(f"未找到 Seko 桥接脚本: {SEKO_BRIDGE_PATH}")
-    spec = importlib.util.spec_from_file_location("seko_mcp_bridge", str(SEKO_BRIDGE_PATH))
+    spec = importlib.util.spec_from_file_location("seko_mcp_bridge", str(bridge_path))
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(mod)
@@ -1281,12 +1283,68 @@ def _handle(msg: dict[str, Any]) -> Optional[dict[str, Any]]:
     return None
 
 
+def _run_cli(argv: list[str]) -> int:
+    if "--list-tools" in argv:
+        items = [{"name": t["name"], "title": t.get("title", ""), "description": t.get("description", "")} for t in TOOLS]
+        print(json.dumps({"ok": True, "tools": items}, ensure_ascii=False))
+        return 0
+    tool_name = ""
+    args_raw: Optional[str] = None
+    args_file: Optional[str] = None
+    use_stdin = False
+    i = 0
+    while i < len(argv):
+        tok = argv[i]
+        if tok == "--tool" and i + 1 < len(argv):
+            tool_name = argv[i + 1]
+            i += 2
+        elif tok == "--args" and i + 1 < len(argv):
+            args_raw = argv[i + 1]
+            i += 2
+        elif tok == "--args-file" and i + 1 < len(argv):
+            args_file = argv[i + 1]
+            i += 2
+        elif tok == "--stdin":
+            use_stdin = True
+            i += 1
+        else:
+            i += 1
+    if not tool_name:
+        print(json.dumps({"ok": False, "error": "缺少 --tool <name> 参数"}, ensure_ascii=False))
+        return 2
+    fn = HANDLERS.get(tool_name)
+    if not fn:
+        print(json.dumps({"ok": False, "error": f"未知工具: {tool_name}"}, ensure_ascii=False))
+        return 2
+    arguments: dict[str, Any] = {}
+    try:
+        if args_file:
+            arguments = json.loads(Path(args_file).read_text(encoding="utf-8-sig"))
+        elif use_stdin:
+            raw = sys.stdin.read().strip()
+            if raw:
+                arguments = json.loads(raw)
+        elif args_raw is not None:
+            arguments = json.loads(args_raw)
+        if not isinstance(arguments, dict):
+            raise ValueError("参数必须是 JSON 对象")
+        data = fn(arguments)
+        print(json.dumps({"ok": True, "data": data}, ensure_ascii=False))
+        return 0
+    except Exception as e:
+        _log(f"CLI {tool_name} failed: {e}")
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
+        return 1
+
+
 def main() -> int:
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")
         except Exception:
             pass
+    if len(sys.argv) > 1 and any(flag in sys.argv[1:] for flag in ("--tool", "--list-tools")):
+        return _run_cli(sys.argv[1:])
     for line in sys.stdin:
         line = line.strip()
         if not line:

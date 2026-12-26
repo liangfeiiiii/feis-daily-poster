@@ -1,0 +1,21 @@
+{
+  "command": "node",
+  "args": [
+    "--max-old-space-size=192",
+    "main.mjs"
+  ],
+  "restart_policy": "always",
+  "display_name": "每日海报工坊",
+  "description": "串联 Prompt Card 排版、Seko 海报生成、即梦 2K 高清放大与自媒体文案归档的本地工作流面板。",
+  "has_web_ui": true,
+  "ui_config": {
+    "display_name": "每日海报工坊",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "每日海报工坊"
+      }
+    ]
+  }
+}
