@@ -102,6 +102,14 @@ BANNED_WORDS = [
     "开启", "深度", "全方位", "系统性", "重塑",
 ]
 
+CANNED_PHRASES = [
+    "今天用", "这次拿", "核心架子", "一套骨架", "同一套骨架",
+    "茶白提示词卡片", "均由 AI 生成", "均由AI生成", "虚构概念海报",
+    "适合拿来做", "适合做", "评论区聊聊", "评论区说说", "来聊聊看",
+    "你更喜欢", "你更偏爱", "你最想", "一下就立住了", "自然就出来了",
+    "顺势错开", "画面层次",
+]
+
 
 def _log(msg: str) -> None:
     print(f"[daily-poster] {msg}", file=sys.stderr, flush=True)
@@ -909,7 +917,19 @@ def tool_check_and_archive(args: dict[str, Any]) -> dict[str, Any]:
     if not title or not body:
         raise RuntimeError("标题和正文不能为空。")
 
-    hits = [w for w in BANNED_WORDS if w in (title + body)]
+    text_all = title + "\n" + body
+    hits = [w for w in BANNED_WORDS if w in text_all]
+    canned_hits = [p for p in CANNED_PHRASES if p in text_all]
+    if re.search(r"[^。！？\n]*、[^。！？\n]*、[^。！？\n]*、", body):
+        canned_hits.append("单句三项及以上顿号罗列(F16)")
+    if not args.get("force", False) and (hits or canned_hits):
+        reasons = []
+        if hits:
+            reasons.append("违禁词: " + "、".join(hits))
+        if canned_hits:
+            reasons.append("罐头/AI味废话: " + "、".join(canned_hits))
+        raise RuntimeError("归档前质检未通过，请改写后重提（" + "；".join(reasons) + "）")
+
     target_md = Path(str(args.get("archive_path")).strip()).expanduser() if args.get("archive_path") else ARCHIVE_MD
     if args.get("save", True):
         target_md.parent.mkdir(parents=True, exist_ok=True)
@@ -927,6 +947,7 @@ def tool_check_and_archive(args: dict[str, Any]) -> dict[str, Any]:
         "archive_path": str(target_md),
         "date": date_str,
         "banned_hits": hits,
+        "canned_hits": canned_hits,
     }
 
 
@@ -1134,7 +1155,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "archive_copywriting",
         "title": "检查并归档自媒体文案",
-        "description": "检查违禁词并按 ### YYYYMMDD 追加到【语录】自媒体网感.md（支持 archive_path 覆盖）。",
+        "description": "前置拦截违禁词、罐头废话与正文 AI 免责声明，校验通过后按 ### YYYYMMDD 追加到【语录】自媒体网感.md（支持 archive_path 覆盖）。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -1144,6 +1165,7 @@ TOOLS: list[dict[str, Any]] = [
                 "tags": {"type": "string"},
                 "archive_path": {"type": "string"},
                 "save": {"type": "boolean"},
+                "force": {"type": "boolean"},
             },
             "required": ["title", "body"],
         },
