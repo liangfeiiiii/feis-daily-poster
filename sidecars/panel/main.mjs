@@ -63,9 +63,10 @@ async function loadSidecarSdk() {
 
 function runPythonTool(name, args = {}) {
   return new Promise((resolvePromise) => {
-    const isLong = name === 'run_seko_poster' || name === 'run_dreamina_upscale';
+    const isBatch = name === 'run_daily_batch';
+    const isLong = isBatch || name === 'run_seko_poster' || name === 'run_dreamina_upscale';
     const isPicker = name === 'pick_folder' || name === 'pick_files';
-    const timeoutMs = isLong ? 20 * 60 * 1000 : 5 * 60 * 1000;
+    const timeoutMs = isBatch ? 30 * 60 * 1000 : (isLong ? 20 * 60 * 1000 : 5 * 60 * 1000);
 
     const env = {
       ...process.env,

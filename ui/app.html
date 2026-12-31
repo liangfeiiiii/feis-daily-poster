@@ -1427,18 +1427,17 @@
     }
 
     const lines = [
-      `请帮我撰写 ${d} 的自媒体图文文案（严格按 social-media-copywriting v3.1.0 与 feis-wx-svg：CMPP 8 法精选 5 到 8 个 12到22字爆款标题，写 200到400字专业教程博主干货正文，违禁词零容忍，严禁报菜名/结尾提问/正文 AI 免责声明，23 项复评 ≤2.0 分且零 S 级），然后调用 archive_copywriting 按 ### ${d} 往后追加归档到 ${archiveMd}。`,
+      `按 daily-poster 低耗流程写 ${d} 自媒体文案并归档到 ${archiveMd}（不读大图与历史语录，过程静默，仅输出 5 到 6 个 ≤20 字纯标题、200 到 350 字正文与一行评分）：`,
     ];
     if (hasMaterial) {
-      lines.push(`当日成品目录：${outDir}`);
-      if (srcFolder) lines.push(`关联素材来源：${srcFolder}`);
+      lines.push(`成品目录：${outDir}`);
+      if (srcFolder) lines.push(`素材：${srcFolder}`);
     } else {
-      lines.push("本次为独立文案任务（未导入图片素材），请直接根据下面的任务标签和写作要求撰稿并按日期往后追加归档。");
+      lines.push("独立文案任务，直接按以下要求撰写并归档。");
     }
-    if (taskTags) lines.push(`抖音每日任务必带标签：${taskTags}`);
-    if (brief) lines.push(`写作要求与主题方向：${brief}`);
-    if (promptsSummary) lines.push(`今日素材提示词：\n${promptsSummary}`);
-    else if (hasMaterial) lines.push("请结合关联文档或目录中的文字信息撰写（保持零视觉 token，不读取大图内容）。");
+    if (taskTags) lines.push(`必带标签：${taskTags}`);
+    if (brief) lines.push(`写作要求：${brief}`);
+    if (promptsSummary) lines.push(`素材提示词：\n${promptsSummary}`);
 
     const promptText = lines.join("\n\n");
     setStep(4, "running", "正在发送撰稿任务给对话中的 AI...");
@@ -1666,16 +1665,13 @@
     const brief = $("copyBrief").value.trim();
 
     const lines = [
-      `请按每日海报工坊工作流，帮我在对话里完成 ${d} 的全部步骤（零视觉 Token，不要调用 read_file 读大图）：`,
-      `素材来源：${src || (state.images.length + " 张已选图片")}`,
-      `1. 解析素材与提示词：由你根据每张英文 Prompt 起准确的中文主题词作卡片文件名，并写完整忠实的中文翻译（-- 参数串逐字符保留英文原文）。`,
-      `2. 调用 run_prompt_cards 生成茶白 1536×2048 卡片到 ${outDir}。`,
-      `3. 调用 run_seko_poster（model=${model}, quality=${quality}, resolution=${resolution}, ratio=${state.ratio}, prompt="${sekoPrompt}"）免确认直跑并直链下载无水印临时海报。`,
-      `4. 调用 run_dreamina_upscale（mode=${upMode}, resolution=${upRes}, detail=${upDetail}, delete_source=${delSrc}）放大到 ${outDir} 并自动删除临时原海报。`,
-      `5. 严格按 social-media-copywriting v3.1.0 与 feis-wx-svg 撰写当日爆款标题（CMPP 8 法精选 5 到 8 个 12到22字备选）和 200到400字专业教程博主干货正文（违禁词零容忍，严禁报菜名/结尾提问/正文 AI 免责声明，23 项复评至 ≤2.0 分且零 S 级信号），然后调用 archive_copywriting 追加到 ${archiveMd} 的 ### ${d} 下。`,
+      `按 daily-poster 2 轮低耗流程跑完 ${d}（零视觉 Token，直接走 run_daily_batch + archive_copywriting，不读无关长文档与历史语录，过程静默，最终给极简回执）：`,
+      `素材：${src || (state.images.length + " 张已选图片")}`,
+      `Seko：model=${model}, quality=${quality}, resolution=${resolution}, ratio=${state.ratio}, prompt="${sekoPrompt}"`,
+      `放大：mode=${upMode}, resolution=${upRes}, detail=${upDetail}, delete_source=${delSrc}`,
     ];
-    if (taskTags) lines.push(`抖音每日任务必带标签：${taskTags}`);
-    if (brief) lines.push(`补充写作要求：${brief}`);
+    if (taskTags) lines.push(`必带标签：${taskTags}`);
+    if (brief) lines.push(`写作要求：${brief}`);
     const promptText = lines.join("\n");
 
     try {

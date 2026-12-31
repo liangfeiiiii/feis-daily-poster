@@ -14,12 +14,18 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
+
+_STATE_LOCK = threading.Lock()
+_SEKO_CANVAS_LOCK = threading.Lock()
+_DREAMINA_PROJ_LOCK = threading.Lock()
 
 PLUGIN_ROOT = Path(__file__).resolve().parent
 APP_HTML_PATH = PLUGIN_ROOT / "ui" / "app.html"
@@ -148,11 +154,12 @@ def _output_dir(date_str: Optional[str] = None) -> Path:
 
 
 def _load_state() -> dict[str, Any]:
-    if STATE_FILE.exists():
-        try:
-            return json.loads(STATE_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            pass
+    with _STATE_LOCK:
+        if STATE_FILE.exists():
+            try:
+                return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+            except Exception:
+                pass
     return {
         "last_folder": "",
         "date": _today_str(),
@@ -166,7 +173,25 @@ def _load_state() -> dict[str, Any]:
 
 
 def _save_state(st: dict[str, Any]) -> None:
-    STATE_FILE.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
+    with _STATE_LOCK:
+        tmp = STATE_FILE.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, STATE_FILE)
+
+
+def _update_state(updates: dict[str, Any]) -> dict[str, Any]:
+    with _STATE_LOCK:
+        st: dict[str, Any] = {}
+        if STATE_FILE.exists():
+            try:
+                st = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+            except Exception:
+                st = {}
+        st.update(updates)
+        tmp = STATE_FILE.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, STATE_FILE)
+        return st
 
 
 def _image_dims_stdlib(path: Path) -> tuple[Optional[int], Optional[int]]:
@@ -336,23 +361,38 @@ def _extract_first_key(obj: Any, keys: set[str]) -> Optional[str]:
     return None
 
 
+def _ensure_seko_canvas(client: SekoClient, date_str: str) -> tuple[str, str]:
+    with _SEKO_CANVAS_LOCK:
+        st = _load_state()
+        if st.get("seko_canvas_id") and st.get("seko_canvas_date") == date_str:
+            cid = st["seko_canvas_id"]
+            return cid, f"https://seko.sensetime.com/infinite-canvas?canvasId={cid}&utm_source=codex"
+        c_res = client.call_tool("create_canvas", {
+            "name": f"daily-poster-{date_str}",
+            "idempotency_key": f"daily-poster-canvas-{date_str}",
+        })
+        cid = c_res["canvas"]["id"]
+        url = c_res["canvas"].get("url", f"https://seko.sensetime.com/infinite-canvas?canvasId={cid}&utm_source=codex")
+        _update_state({"seko_canvas_id": cid, "seko_canvas_date": date_str})
+        return cid, url
+
+
 def _ensure_dreamina_project(date_str: str) -> str:
-    st = _load_state()
-    if st.get("dreamina_project_id") and st.get("dreamina_project_date") == date_str:
-        return st["dreamina_project_id"]
-    resp = _run_dreamina(["canvas", "create", f"每日海报放大-{date_str}", "--use"])
-    pid = _extract_first_key(resp, {"projectId"})
-    if not pid:
-        raise RuntimeError(f"未能从即梦回执解析 projectId: {json.dumps(resp, ensure_ascii=False)[:300]}")
-    st["dreamina_project_id"] = pid
-    st["dreamina_project_date"] = date_str
-    _save_state(st)
-    return pid
+    with _DREAMINA_PROJ_LOCK:
+        st = _load_state()
+        if st.get("dreamina_project_id") and st.get("dreamina_project_date") == date_str:
+            return st["dreamina_project_id"]
+        resp = _run_dreamina(["canvas", "create", f"每日海报放大-{date_str}", "--use"])
+        pid = _extract_first_key(resp, {"projectId"})
+        if not pid:
+            raise RuntimeError(f"未能从即梦回执解析 projectId: {json.dumps(resp, ensure_ascii=False)[:300]}")
+        _update_state({"dreamina_project_id": pid, "dreamina_project_date": date_str})
+        return pid
 
 
 def tool_get_state(args: dict[str, Any]) -> dict[str, Any]:
     st = _load_state()
-    date_str = _norm_date(args.get("date") or st.get("date"))
+    date_str = _norm_date(args.get("date"))
     out_dir = _output_dir(date_str)
     outputs = _scan_output_files(out_dir)
     return {
@@ -434,6 +474,32 @@ def _extract_md_date(text: str, md_path: Path) -> Optional[str]:
     return None
 
 
+def _extract_prompt_spans(text: str) -> list[tuple[int, int, str]]:
+    """提取 Markdown 中所有提示词区块（优先 fenced 代码块，同时兜底裸 MJ 参数段落）。"""
+    spans: list[tuple[int, int, str]] = []
+    code_pat = re.compile(r"```(?:[a-zA-Z0-9_-]*)\n([\s\S]*?)```")
+    code_ranges: list[tuple[int, int]] = []
+    for cm in code_pat.finditer(text):
+        body = cm.group(1).strip()
+        if body:
+            spans.append((cm.start(), cm.end(), body))
+            code_ranges.append((cm.start(), cm.end()))
+
+    mj_flag_pat = re.compile(r"(?:^|\s)--(?:ar|v|niji|s|c|raw|hd|q|style|sref|cref|no)\b")
+    for pm in re.finditer(r"(?:^|\n\n)([^\n][\s\S]*?)(?=\n\n|\Z)", text):
+        p_start, p_end = pm.start(1), pm.end(1)
+        if any(cs <= p_start < ce or cs < p_end <= ce for cs, ce in code_ranges):
+            continue
+        raw = pm.group(1).strip()
+        if not raw or raw.startswith(("![", "<img", "#")) or len(raw) < 20:
+            continue
+        if mj_flag_pat.search(raw):
+            spans.append((p_start, p_end, raw))
+
+    spans.sort(key=lambda x: x[0])
+    return spans
+
+
 def _parse_markdown_assets(md_path: Path) -> dict[str, Any]:
     text = md_path.read_text(encoding="utf-8", errors="replace")
     md_dir = md_path.parent
@@ -444,10 +510,12 @@ def _parse_markdown_assets(md_path: Path) -> dict[str, Any]:
         r'!\[[^\]]*\]\(([^)]+)\)|!\[\[([^\]]+)\]\]|<img[^>]+src=["\']([^"\']+)["\']',
         re.IGNORECASE,
     )
-    code_pat = re.compile(r"```(?:[a-zA-Z0-9_-]*)\n([\s\S]*?)```")
-
     img_matches = list(img_pat.finditer(text))
-    code_matches = list(code_pat.finditer(text))
+    prompt_spans = _extract_prompt_spans(text)
+
+    # 自动判定文档体例：首条提示词在首张图片之前 -> 先词后图（默认）；否则 -> 先图后词
+    image_first = bool(img_matches and prompt_spans and img_matches[0].start() < prompt_spans[0][0])
+
     items: list[dict[str, Any]] = []
     seen_paths: set[str] = set()
 
@@ -458,21 +526,29 @@ def _parse_markdown_assets(md_path: Path) -> dict[str, Any]:
             continue
         seen_paths.add(str(resolved))
 
-        # 智能查找该图附近（优先下方至下一张图前，其次上方）的代码块提示词
-        seg_start = m.end()
-        seg_end = img_matches[idx + 1].start() if idx + 1 < len(img_matches) else len(text)
-        prev_end = img_matches[idx - 1].end() if idx > 0 else 0
-
+        next_start = img_matches[idx + 1].start() if idx + 1 < len(img_matches) else len(text)
         prompt_text = ""
-        for cm in code_matches:
-            if seg_start <= cm.start() < seg_end:
-                prompt_text = cm.group(1).strip()
-                break
-        if not prompt_text:
-            for cm in reversed(code_matches):
-                if prev_end <= cm.start() < m.start():
-                    prompt_text = cm.group(1).strip()
+        if image_first:
+            for ps, pe, ptxt in prompt_spans:
+                if m.end() <= ps < next_start:
+                    prompt_text = ptxt
                     break
+            if not prompt_text:
+                for ps, pe, ptxt in reversed(prompt_spans):
+                    if pe <= m.start():
+                        prompt_text = ptxt
+                        break
+        else:
+            # 先词后图：优先取图片上方最近的提示词（支持多张图共享上方同一条 prompt）
+            for ps, pe, ptxt in reversed(prompt_spans):
+                if pe <= m.start():
+                    prompt_text = ptxt
+                    break
+            if not prompt_text:
+                for ps, pe, ptxt in prompt_spans:
+                    if m.end() <= ps < next_start:
+                        prompt_text = ptxt
+                        break
 
         w, h = _image_dims(resolved)
         items.append({
@@ -609,7 +685,13 @@ def tool_run_prompt_cards(args: dict[str, Any]) -> dict[str, Any]:
     notes: list[str] = []
     for line in (proc.stdout or "").splitlines():
         if line.startswith("OK "):
-            ok_paths.append(line[3:].strip())
+            p_ok = line[3:].strip()
+            ok_paths.append(p_ok)
+            if not IS_WINDOWS:
+                try:
+                    os.chmod(p_ok, 0o644)
+                except Exception:
+                    pass
         elif line.startswith("ERR "):
             errs.append(line[4:].strip())
         elif line.startswith("NOTE "):
@@ -640,27 +722,15 @@ def tool_run_seko_poster(args: dict[str, Any]) -> dict[str, Any]:
     poster_prompt = str(args.get("prompt") or SEKO_FIXED_PROMPT).strip() or SEKO_FIXED_PROMPT
     node_label = str(args.get("name") or img_path.stem).strip()
 
-    st = _load_state()
-    st["ratio"] = ratio_label
-    st["seko_model"] = model_id
-    st["seko_quality"] = quality_label
-    st["seko_resolution"] = res_label
-    st["seko_prompt"] = poster_prompt
+    _update_state({
+        "ratio": ratio_label,
+        "seko_model": model_id,
+        "seko_quality": quality_label,
+        "seko_resolution": res_label,
+        "seko_prompt": poster_prompt,
+    })
     client = SekoClient()
-
-    if st.get("seko_canvas_id") and st.get("seko_canvas_date") == date_str:
-        canvas_id = st["seko_canvas_id"]
-        canvas_url = f"https://seko.sensetime.com/infinite-canvas?canvasId={canvas_id}&utm_source=codex"
-    else:
-        c_res = client.call_tool("create_canvas", {
-            "name": f"每日海报-{date_str}",
-            "idempotency_key": f"daily-poster-{date_str}-{int(time.time())}",
-        })
-        canvas_id = c_res["canvas"]["id"]
-        canvas_url = c_res["canvas"].get("url", f"https://seko.sensetime.com/infinite-canvas?canvasId={canvas_id}&utm_source=codex")
-        st["seko_canvas_id"] = canvas_id
-        st["seko_canvas_date"] = date_str
-    _save_state(st)
+    canvas_id, canvas_url = _ensure_seko_canvas(client, date_str)
 
     target_label = f"{node_label}_海报{res_label}"
     data = img_path.read_bytes()
@@ -836,12 +906,12 @@ def tool_run_dreamina_upscale(args: dict[str, Any]) -> dict[str, Any]:
     suffix_raw = re.sub(r'[\\/:*?"<>|]', "_", str(args.get("suffix") or "海报").strip()) or "海报"
     delete_source = bool(args.get("delete_source", True))
 
-    st = _load_state()
-    st["upscale_res"] = res_tier
-    st["upscale_mode"] = mode
-    st["upscale_detail"] = detail
-    st["upscale_delete_source"] = delete_source
-    _save_state(st)
+    _update_state({
+        "upscale_res": res_tier,
+        "upscale_mode": mode,
+        "upscale_detail": detail,
+        "upscale_delete_source": delete_source,
+    })
 
     out_dir = _output_dir(date_str)
     project_id = _ensure_dreamina_project(date_str)
@@ -890,6 +960,11 @@ def tool_run_dreamina_upscale(args: dict[str, Any]) -> dict[str, Any]:
         "--project-id", project_id,
         "--output", str(out_path),
     ], timeout=180)
+    if not IS_WINDOWS:
+        try:
+            os.chmod(out_path, 0o644)
+        except Exception:
+            pass
 
     # 安全校验：只允许自动删除系统临时目录中的 Seko 临时海报，绝不误删用户目录原图
     seko_tmp_root = (Path(tempfile.gettempdir()) / "daily_poster_seko").resolve()
@@ -915,6 +990,151 @@ def tool_run_dreamina_upscale(args: dict[str, Any]) -> dict[str, Any]:
         "resolution": res_tier,
         "deleted_source": deleted_source,
         "outputs": _scan_output_files(out_dir),
+    }
+
+
+def tool_run_daily_batch(args: dict[str, Any]) -> dict[str, Any]:
+    """一站式批处理：单次调用自动串跑 Prompt Card -> Seko 分批出图 -> 即梦并发 2K 放大与清理。"""
+    items = args.get("items") or []
+    if not items:
+        raise RuntimeError("items 不能为空。")
+    date_str = _norm_date(args.get("date"))
+    out_dir = _output_dir(date_str)
+    _update_state({"date": date_str})
+
+    seko_cfg = args.get("seko") or {}
+    upscale_cfg = args.get("upscale") or {}
+    skip_cards_all = bool(args.get("skip_cards", False))
+    skip_seko_all = bool(args.get("skip_seko", False))
+    skip_upscale_all = bool(args.get("skip_upscale", False))
+    seko_batch_size = max(1, min(3, int(args.get("seko_batch_size", 2))))
+    upscale_workers = max(1, min(4, int(args.get("upscale_workers", 3))))
+
+    errors: list[str] = []
+    cards: list[str] = []
+    card_notes: list[str] = []
+
+    # 1. 批量 Prompt Card
+    if not skip_cards_all:
+        card_items = [it for it in items if not it.get("skip_card")]
+        if card_items:
+            try:
+                c_res = tool_run_prompt_cards({"date": date_str, "items": card_items})
+                cards = c_res.get("cards") or []
+                card_notes = c_res.get("notes") or []
+                errors.extend(f"卡片: {e}" for e in (c_res.get("errors") or []))
+            except Exception as e:
+                errors.append(f"卡片批量失败: {e}")
+
+    # 2. Seko 分批生成无水印 1K 海报（主线程先锁定唯一画布，避免并发重复建画布）
+    seko_canvas_id = ""
+    seko_canvas_url = ""
+    upscale_jobs: list[dict[str, Any]] = []
+
+    seko_targets = []
+    for it in items:
+        name = str(it.get("name") or Path(str(it.get("path") or it.get("img") or "")).stem).strip()
+        if it.get("poster_path"):
+            if not skip_upscale_all and not it.get("skip_upscale"):
+                upscale_jobs.append({
+                    "name": name,
+                    "poster_path": str(it["poster_path"]),
+                    "delete_source": bool(it.get("delete_source", False)),
+                    "suffix": str(it.get("suffix") or upscale_cfg.get("suffix") or "海报"),
+                })
+        elif not skip_seko_all and not it.get("skip_seko"):
+            seko_targets.append((name, str(it.get("path") or it.get("img") or "").strip(), bool(it.get("skip_upscale", False))))
+
+    if seko_targets:
+        init_client = SekoClient()
+        seko_canvas_id, seko_canvas_url = _ensure_seko_canvas(init_client, date_str)
+        base_seko_args = {
+            "date": date_str,
+            "model": seko_cfg.get("model") or SEKO_MODEL,
+            "quality": seko_cfg.get("quality") or "low",
+            "resolution": seko_cfg.get("resolution") or "1K",
+            "ratio": seko_cfg.get("ratio") or "3:4",
+            "prompt": seko_cfg.get("prompt") or SEKO_FIXED_PROMPT,
+        }
+        del_src = bool(upscale_cfg.get("delete_source", True))
+        suffix = str(upscale_cfg.get("suffix") or "海报")
+        for start in range(0, len(seko_targets), seko_batch_size):
+            batch = seko_targets[start:start + seko_batch_size]
+            with ThreadPoolExecutor(max_workers=len(batch)) as pool:
+                fut_map = {
+                    pool.submit(
+                        tool_run_seko_poster,
+                        {**base_seko_args, "image_path": path, "name": name},
+                    ): (name, skip_up)
+                    for name, path, skip_up in batch
+                }
+                for fut in as_completed(fut_map):
+                    name, skip_up = fut_map[fut]
+                    try:
+                        r = fut.result()
+                        seko_canvas_id = seko_canvas_id or r.get("canvas_id", "")
+                        seko_canvas_url = seko_canvas_url or r.get("canvas_url", "")
+                        if not skip_upscale_all and not skip_up:
+                            upscale_jobs.append({
+                                "name": name,
+                                "poster_path": r["poster_path"],
+                                "delete_source": del_src,
+                                "suffix": suffix,
+                            })
+                    except Exception as e:
+                        errors.append(f"Seko({name}): {e}")
+
+    # 3. 即梦并发 2K 放大并清理临时 1K 原图
+    dreamina_project_id = ""
+    posters_2k: list[str] = []
+    deleted_count = 0
+
+    if upscale_jobs and not skip_upscale_all:
+        dreamina_project_id = _ensure_dreamina_project(date_str)
+        base_up_args = {
+            "date": date_str,
+            "mode": upscale_cfg.get("mode") or "pro",
+            "resolution": upscale_cfg.get("resolution") or "2K",
+            "detail": int(upscale_cfg.get("detail", 50)),
+        }
+        with ThreadPoolExecutor(max_workers=min(upscale_workers, len(upscale_jobs))) as pool:
+            fut_map = {
+                pool.submit(
+                    tool_run_dreamina_upscale,
+                    {
+                        **base_up_args,
+                        "poster_path": job["poster_path"],
+                        "target_name": job["name"],
+                        "suffix": job["suffix"],
+                        "delete_source": job["delete_source"],
+                    },
+                ): job["name"]
+                for job in upscale_jobs
+            }
+            for fut in as_completed(fut_map):
+                name = fut_map[fut]
+                try:
+                    r = fut.result()
+                    posters_2k.append(r["output_path"])
+                    if r.get("deleted_source"):
+                        deleted_count += 1
+                except Exception as e:
+                    errors.append(f"即梦放大({name}): {e}")
+
+    cards.sort()
+    posters_2k.sort()
+    return {
+        "date": date_str,
+        "output_dir": str(out_dir),
+        "seko_canvas_id": seko_canvas_id,
+        "seko_canvas_url": seko_canvas_url,
+        "dreamina_project_id": dreamina_project_id,
+        "cards": cards,
+        "posters_2k": posters_2k,
+        "deleted_temp_count": deleted_count,
+        "card_notes": card_notes,
+        "errors": errors,
+        "summary": f"卡片 {len(cards)}，2K海报 {len(posters_2k)}，已删临时图 {deleted_count}，报错 {len(errors)}",
     }
 
 
@@ -1168,6 +1388,26 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "run_daily_batch",
+        "title": "一站式批量出图与放大",
+        "description": "单次调用自动串跑 Prompt Card、Seko 分批生图（唯一画布+防重扣）与即梦并发 2K 放大及清理，将多轮工具调用压缩为 1 次。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string"},
+                "items": {"type": "array", "items": {"type": "object"}},
+                "seko": {"type": "object"},
+                "upscale": {"type": "object"},
+                "seko_batch_size": {"type": "integer"},
+                "upscale_workers": {"type": "integer"},
+                "skip_cards": {"type": "boolean"},
+                "skip_seko": {"type": "boolean"},
+                "skip_upscale": {"type": "boolean"},
+            },
+            "required": ["items"],
+        },
+    },
+    {
         "name": "archive_copywriting",
         "title": "检查并归档自媒体文案",
         "description": "前置拦截违禁词、罐头废话与正文 AI 免责声明，校验通过后按 ### YYYYMMDD 追加到【语录】自媒体网感.md（支持 archive_path 覆盖）。",
@@ -1208,6 +1448,7 @@ HANDLERS = {
     "run_prompt_cards": tool_run_prompt_cards,
     "run_seko_poster": tool_run_seko_poster,
     "run_dreamina_upscale": tool_run_dreamina_upscale,
+    "run_daily_batch": tool_run_daily_batch,
     "archive_copywriting": tool_check_and_archive,
     "open_output_folder": tool_open_output_folder,
     "list_outputs": tool_list_outputs,

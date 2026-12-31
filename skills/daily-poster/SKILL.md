@@ -1,93 +1,52 @@
 ---
 name: daily-poster
-description: 每日海报与 Seko 一体化创作工作台（macOS / Windows 跨平台 Sidecar + CLI 版，不依赖 MCP）。当用户给出包含图片和提示词的 Markdown 文档、只含图片或图文的本地目录、单张图片，或说做每日海报、打开每日海报工坊、做卡片加 Seko 生成海报加即梦 2K 放大、用 Seko 查画布/生图/生视频、daily-poster 时触发。全程零视觉 Token（不读大图内容），依次完成 Prompt Card 排版、Seko 海报生成、即梦 2K 高清放大（自动删临时 1K 图）并落盘到当日目录，按需归档自媒体文案。
+description: 每日海报与 Seko 一体化创作工作台（macOS / Windows 跨平台 Sidecar + CLI 2 轮低耗版，不依赖 MCP）。当用户给出含图片和提示词的 Markdown 文档、图片目录或单图，或说做每日海报、打开每日海报工坊、用 Seko 查画布/生图/生视频时触发。全程零视觉 Token，单次 run_daily_batch 自动完成 Prompt Card、Seko 分批生图与即梦并发 2K 放大清理，同轮并行归档去 AI 味文案。
 ---
 
-# 每日海报工坊（daily-poster）
+# 每日海报工坊（2 轮低耗版）
 
-一体化创作工作台，内置 Prompt Card 提示词卡片、Seko OAuth 授权与画布生图/视频、即梦 2K 高清放大与自媒体文案归档。所有脚本与令牌均集中在 `daily-poster` 单个插件目录下，采用 **本地 Sidecar 面板 + Python CLI** 运行，不依赖 MCP 服务。
+所有脚本与令牌集中在 `daily-poster` 单插件目录，采用 **本地 Sidecar 面板 + Python CLI** 运行，不依赖 MCP。打开面板链接：[每日海报工坊](sidecar://daily-poster/panel/)
 
----
+## 一、省 Token 铁律（2 轮收工）
 
-## 一、打开可视化控制台面板
+1. **零视觉 Token**：严禁对任何大图调用 `read_file`。
+2. **禁止读取无关长文档**：只读本技能与目标 `.md`（或跑 `scan_images`），**严禁**再额外读取 `feis-wx-svg/SKILL.md`、`dreamina-canvas-cli/SKILL.md`、`social-media-copywriting/SKILL.md`、`prompt-card-maker/SKILL.md` 或历史归档文档 `【语录】自媒体网感.md`（归档工具自动追加）。
+3. **2 轮极简流程（过程静默，最终只给极简回执）**：
+   - **第 1 轮**：读目标 `.md` + 调 `scan_images` 拿绝对路径与尺寸（已有 3:4 成品图的项设 `skip_seko: true, poster_path: "<路径>"`）。
+   - **第 2 轮**：一次性完成全部中文命名、忠实中文翻译（`--` 参数串逐字符保留英文原文，不含违禁词）与文案撰写，同轮并行调用 `run_daily_batch` 与 `archive_copywriting`。
+   - **极简交付**：只输出成品链接表、5 到 6 个 ≤ 20 字纯标题（不写长理由）、正文与一行质检分数。
 
-当用户说“打开每日海报工坊”或需要交互式面板时，在回复中直接提供 Sidecar 面板链接：
+## 二、命令行调用（macOS / Windows）
 
-[每日海报工坊](sidecar://daily-poster/panel/)
+* **macOS / Linux**：`python3 ~/.gemini/config/plugins/daily-poster/server.py --tool <工具名> --stdin`（或 `--args-file "<参数.json>"`）
+* **Windows（PowerShell）**：`$env:PYTHONUTF8 = "1"; & "$env:USERPROFILE\.local\bin\python3.12.exe" "$env:USERPROFILE\.gemini\config\plugins\daily-poster\server.py" --tool <工具名> --args-file "<参数.json>"`
 
----
-
-## 二、命令行调用方式（零视觉 Token）
-
-> **零视觉 Token 铁律**：全程使用本地 CLI 的 `scan_images` 读取文件名、大小、尺寸与附近提示词，**禁止**对大图调用 `read_file` 消耗视觉 Token。
-
-* **macOS / Linux**：
-  ```bash
-  python3 ~/.gemini/config/plugins/daily-poster/server.py --tool <工具名> --args-file "<参数.json>"
+核心工具：
+- **`run_daily_batch`（推荐主力）**：单次调用自动串跑 Prompt Card → Seko 唯一画布分批生图（防重扣+无水印直链）→ 即梦唯一画布并发 2K 放大并删临时 1K 图：
+  ```json
+  {
+    "date": "20261231",
+    "items": [{"path": "/abs/img.png", "name": "中文主题名", "prompt": "en --ar 16:9", "zh": "中文译文 --ar 16:9"}],
+    "seko": {"model": "gimage-2", "quality": "low", "resolution": "1K", "ratio": "3:4", "prompt": "Create an award-winning movie poster based on @image1"},
+    "upscale": {"mode": "pro", "resolution": "2K", "detail": 50, "delete_source": true},
+    "seko_batch_size": 2,
+    "upscale_workers": 3
+  }
   ```
-* **Windows（PowerShell）**：
-  ```powershell
-  $env:PYTHONUTF8 = "1"
-  & "$env:USERPROFILE\.local\bin\python3.12.exe" "$env:USERPROFILE\.gemini\config\plugins\daily-poster\server.py" --tool <工具名> --args-file "<参数.json>"
-  ```
+  单项支持 `skip_card`、`skip_seko`、`skip_upscale`、`poster_path`；全局支持 `skip_cards`、`skip_seko`、`skip_upscale`。
+- **单步与辅助工具**：`scan_images`、`get_state`、`run_prompt_cards`、`run_seko_poster`、`run_dreamina_upscale`、`archive_copywriting`、`list_outputs`、`open_output_folder`。
+- **内置 Seko 独立 CLI**：`python3 ~/.gemini/config/plugins/daily-poster/seko_cli.py <status|login|list-tools|call>`（Windows 用 `$env:USERPROFILE\.local\bin\python3.12.exe`）。
 
-可用工具名与参数：
-- `get_state`：`{"date": "YYYYMMDD"}`（读取当日配置与成品列表）
-- `scan_images`：`{"folder_path": "<目录或md绝对路径>"}`（扫描图片元数据与提示词）
-- `run_prompt_cards`：`{"date": "YYYYMMDD", "items": [{"path": "...", "name": "...", "prompt": "...", "zh": "..."}]}`
-- `run_seko_poster`：`{"image_path": "...", "name": "...", "ratio": "3:4", "model": "gimage-2", "quality": "low", "resolution": "1K", "prompt": "Create an award-winning movie poster based on @image1", "date": "YYYYMMDD"}`
-- `run_dreamina_upscale`：`{"poster_path": "...", "target_name": "...", "suffix": "海报", "mode": "pro", "resolution": "2K", "detail": 50, "date": "YYYYMMDD", "delete_source": true}`
-- `archive_copywriting`：`{"date": "YYYYMMDD", "title": "...", "body": "...", "tags": "...", "save": true}`
-- `open_output_folder`：`{"date": "YYYYMMDD"}`
-- `list_outputs`：`{"date": "YYYYMMDD"}`
+## 三、内嵌自媒体文案与去 AI 味速查表
 
----
+1. **短标题（5 到 6 个，严控 ≤ 20 字符）**：普通观众视角说人话，少即是多，融合 CMPP 8 法（数字/对比/热词/疑问/对话/好奇/俗语/台词）且至少覆盖 3 类人性切角（踩坑自曝、算时间/积分代价账、反常识拆穿、困境共鸣/资产复用）；禁日志汇报体与自嗨黑话。第 1 条作归档主标题。
+2. **干货正文（200 到 350 纯中文字，不含标签）**：自然四层实料（不加序号）：主观判断 → 真实踩坑（严格基于 `.md` 事实，不编造没看见的画面）→ 讲透因果的实操与参数取舍 → 可复用落点，讲完即收。正文品牌词 ≤ 1 次（其余放 `#标签`）；禁报菜名、禁“今天用/这次拿/核心架子/画面层次/茶白提示词卡片/均由 AI 生成/虚构概念海报/适合拿来做/评论区聊聊”。
+3. **违禁词与 23 项去 AI 味硬门槛（≤ 2.0 分且零 S 级）**：
+   - **零容忍违禁词**（标题+正文+标签逐字清零）：单字**“最”**、极致、顶级、天花板、第一、唯一、全网、绝对、100%、封神、无敌、神器、必看、闭眼抄、跨平台名与导流词；禁破折号、少用冒号/分号/引号；禁黑话（锁死、克制、赋能、打造、助力、开启、深度、全方位、系统性、重塑）。
+   - **清零 S 级信号**：`F01` 翻案腔（禁用“不是…而是…”与虚空立靶）、`F02` 抽象占位句、`F03` 预告冒号腔、`F04` 导师陪伴腔、`F05` 装酷短促断句腔；严防 `F06` 翻译腔、`F11` 骨架重复、`F16` 单句三顿号。
+   - AI 生成标识走各平台发布页官方开关，不写进正文。
 
-## 三、内置 Seko 单独调用（查画布 / 生图 / 生视频 / 登录）
+## 四、首次使用前置检查
 
-工作台内置 `seko_cli.py`，可直接调用商汤 Seko 全部画布与创作接口，无需安装单独的 `seko` 插件：
-
-* **macOS / Linux**：`python3 ~/.gemini/config/plugins/daily-poster/seko_cli.py <子命令>`
-* **Windows（PowerShell）**：`& "$env:USERPROFILE\.local\bin\python3.12.exe" "$env:USERPROFILE\.gemini\config\plugins\daily-poster\seko_cli.py" <子命令>`
-
-常用子命令：
-- `status`：检查 Seko 登录状态（不输出令牌明文）
-- `login`：弹出浏览器完成 Seko OAuth 登录授权（令牌保存在 `daily-poster/seko_token.json`）
-- `list-tools` / `list-tools --full`：列出 Seko 支持的所有接口工具与参数结构
-- `call <工具名> --args '{"key": "value"}'` 或 `--args-file "<参数.json>"`：调用任意 Seko 工具
-
----
-
-## 四、默认固定参数
-
-| 环节 | 参数 | 默认值 |
-| :--- | :--- | :--- |
-| **Prompt Card** | 尺寸与模板 | `1536×2048`（3:4 茶白模板，`prompt-card-maker`） |
-| **Seko 海报** | 模型 | `gimage-2`（全能图片 G2） |
-| **Seko 海报** | 思考强度 | `low`（`image_quality: 1`） |
-| **Seko 海报** | 分辨率 | `1K`（`resolution_type: 2`） |
-| **Seko 海报** | 画幅比例 | `3:4`（`vision_ratio_id: 4`） |
-| **Seko 海报** | 提示词 | `Create an award-winning movie poster based on @image1` |
-| **即梦放大** | 模式与档位 | `pro` / `2K` / `detail=50`（`dreamina-canvas node upscale image`） |
-| **清理规则** | 删除临时图 | `delete_source=true`（即梦 2K 落盘后立即删除临时 Seko 1K 海报；放大用户原图时设 `suffix="高清"`、`delete_source=false`） |
-
----
-
-## 五、执行流程
-
-1. **解析文档或目录**：执行 `scan_images` 提取图片路径、英文提示词与日期（优先取文档内 8 位日期，否则取当天日期）。若目录里只有纯图片没有提示词，先向用户确认是要补提示词、直接生海报加放大，还是仅放大原图。
-2. **准备卡片字段**：从英文提示词提炼准确中文主题词作为 `name`，忠实翻译 `--` 之前的描述部分为 `zh`，`--v`、`--ar` 等参数串逐字符保留英文原文。
-3. **生成 Prompt Card**：执行 `run_prompt_cards` 输出到当日成品目录。
-4. **Seko 生成 1K 临时海报**：逐张执行 `run_seko_poster`，自动下载无水印 PNG 到系统临时目录。
-5. **即梦 2K 高清放大**：拿到 `poster_path` 后逐张执行 `run_dreamina_upscale`，输出 2K 海报并自动清理临时 1K 原图。
-6. **可选：写自媒体文案并归档**：按全局写作规范与标题规范写好文案，执行 `archive_copywriting` 按 `### YYYYMMDD` 追加到归档文档。
-7. **交付汇报**：列出成品路径，有失败项如实说明。
-
----
-
-## 六、首次使用前置检查
-
-1. **Seko 账号登录**：
-   - macOS：`python3 ~/.gemini/config/plugins/daily-poster/seko_cli.py login`
-   - Windows：`& "$env:USERPROFILE\.local\bin\python3.12.exe" "$env:USERPROFILE\.gemini\config\plugins\daily-poster\seko_cli.py" login`
-2. **即梦官方 CLI 安装与登录**：确保终端可执行 `dreamina-canvas --help`。
+1. Seko 登录：`python3 ~/.gemini/config/plugins/daily-poster/seko_cli.py login`
+2. 即梦 CLI：确保终端可执行 `dreamina-canvas --help`。

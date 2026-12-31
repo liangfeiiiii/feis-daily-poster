@@ -23,12 +23,13 @@
 ## 核心特性
 
 - **苹果风黑白极简控制台**：基于 Antigravity 原生 Sidecar 面板（无需 MCP），单文件自包含 HTML，非衬线字体栈（`SF Pro` / `PingFang SC`），大留白与 `1px` 精细描边，自动适配深浅色模式，挂载在 Antigravity 右侧面板。
-- **支持 MD 文档与文件夹直导**：直接选择 `.md` 文档、图片文件夹或单图，自动解析标准 Markdown `![alt](path)`、Obsidian `![[image.png]]` 与 `<img src="...">`，提取文档日期与附近提示词。
+- **2 轮极简低耗批处理（`run_daily_batch`）**：单次调用自动串跑 Prompt Card、Seko 唯一画布分批生图（防重扣积分 + 无水印直链）与即梦并发 2K 放大清理；配套精简版内嵌质检技能说明，免读无关长文档与历史归档，相比逐张多轮调用可节省 70% 以上上下文 Token。
+- **支持 MD 文档与文件夹直导**：直接选择 `.md` 文档、图片文件夹或单图，自动解析标准 Markdown `![alt](path)`、Obsidian `![[image.png]]` 与 `<img src="...">`，智能识别“先词后图 / 先图后词”、代码块与裸 MJ 参数段（含多图共享同条提示词），精准配对不位移。
 - **全程零视觉 Token**：后端只读取文件名、字节数和图片尺寸元数据（macOS 走 `sips`，Windows 走纯 Python PNG/JPEG 头部解析），绝不把大图内容读取进模型上下文。
 - **面板配参 + 会话内 AI 思考执行**：点击底部 **「交给 AI 全流程执行」**，面板把所选参数与素材路径发入对话，由 AI 自动起中文主题文件名、写忠实中文翻译（`--` 参数原样保留）、串联全流程并撰写文案。
 - **Seko 全参数可调 + 原图无水印直链**：`Model` / `Quality` / `Resolution` / `Ratio` / `Prompt` 全部可调并自动记忆（默认 `gimage-2` / `low` / `1K` / `3:4`），免确认直跑，走 `node.result.items[0].url` 原始无水印 PNG 直链下载。
 - **即梦高清放大参数全可调 + 自动清理**：对齐即梦原生智能超清能力（`mode` / `resolution` / `detail` 可调，默认 `pro` / `2K` / `50`），成品落盘至 `~/Downloads/YYYYMMDD/` 后自动删除临时的 Seko 原海报。
-- **自媒体文案一键派单归档**：只需在面板填入可选的抖音每日任务标签与写作要求，AI 自动按 `social-media-copywriting` 与 `feis-wx-svg` 撰写去 AI 味文案与标题（内置 23 项复评至 `≤ 2.0` 分且零 S 级信号）并追加到 `【语录】自媒体网感.md`。
+- **自媒体文案一键派单归档**：只需在面板填入可选的抖音每日任务标签与写作要求，AI 按内嵌的 CMPP 8 法（≤ 20 字短标题）、专业教程干货结构与 23 项去 AI 味速查表直接撰稿，经代码级违禁词与罐头废话前置拦截后追加到 `【语录】自媒体网感.md`。
 - **随包解决 Seko Windows/macOS 授权难题**：内置 `seko_mcp_bridge.py` 与 `seko_cli.py`，直接集成在 `daily-poster` 单个插件内，通过固定 `client_id` 与本地 loopback 回调完成 OAuth 2.0 PKCE 授权与自动续期。
 
 原创工作流与示例署名 **非叔的AIGC**。
